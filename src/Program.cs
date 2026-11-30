@@ -1,0 +1,2644 @@
+using System;
+using System.Text;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.IO;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+internal static class Program
+{
+    internal static int StartSection = 0;
+    internal static int StartKind = 0;
+    internal static bool Demo = false;
+
+    [STAThread]
+    private static void Main(string[] args)
+    {
+        try
+        {
+            if (args != null)
+            {
+                for (int i = 0; i < args.Length; i++)
+                {
+                    if (args[i] == "--demo") Demo = true;
+                    if (args[i] != null && args[i].StartsWith("--kind="))
+                    {
+                        int k;
+                        if (int.TryParse(args[i].Substring(7), out k) && k >= 0 && k <= 2) StartKind = k;
+                    }
+                    if (args[i] != null && args[i].StartsWith("--section="))
+                    {
+                        int v;
+                        if (int.TryParse(args[i].Substring(10), out v) && v >= 0 && v <= 5) StartSection = v;
+                    }
+                }
+            }
+        }
+        catch { }
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+        Application.ThreadException += delegate(object sender, System.Threading.ThreadExceptionEventArgs e)
+        {
+            MessageBox.Show("حصلت مشكلة غير متوقعة: " + e.Exception.Message + "\n\nالبرنامج هيكمل شغل عادي.",
+                "شبّاك", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        };
+        Application.Run(new BuilderForm());
+    }
+}
+
+// Code & Pixel palette: deep navy, bright blue, orange accent, white text.
+internal static class Theme
+{
+    public static readonly Color Bg = Color.FromArgb(5, 14, 27);
+    public static readonly Color BgGlow = Color.FromArgb(10, 30, 54);
+    public static readonly Color Sidebar = Color.FromArgb(8, 20, 38);
+    public static readonly Color Card = Color.FromArgb(11, 27, 49);
+    public static readonly Color CardBorder = Color.FromArgb(23, 48, 79);
+    public static readonly Color Field = Color.FromArgb(7, 18, 32);
+    public static readonly Color Selected = Color.FromArgb(14, 40, 68);
+    public static readonly Color Text = Color.FromArgb(242, 247, 255);
+    public static readonly Color Muted = Color.FromArgb(147, 169, 199);
+    public static readonly Color Hint = Color.FromArgb(126, 150, 182);
+    public static readonly Color Blue = Color.FromArgb(41, 163, 255);
+    public static readonly Color BlueLight = Color.FromArgb(122, 200, 255);
+    public static readonly Color Orange = Color.FromArgb(255, 106, 26);
+    public static readonly Color Green = Color.FromArgb(53, 208, 127);
+    public static readonly Color Red = Color.FromArgb(255, 107, 107);
+    public static readonly Color OnBlue = Color.FromArgb(4, 18, 31);
+
+    public static Font F(float size, FontStyle style) { return new Font("Segoe UI", size, style); }
+}
+
+// Page background: navy with a soft top glow and a faint grid, like the ad.
+internal sealed class BackdropPanel : Panel
+{
+    // Set while a file/folder is being dragged over the window, so the page itself
+    // shows a big obvious "drop here" frame instead of looking inert.
+    public bool DropHint;
+    public string DropHintText = "أفلت هنا";
+
+    public BackdropPanel()
+    {
+        DoubleBuffered = true;
+        ResizeRedraw = true;
+        BackColor = Theme.Bg;
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        try
+        {
+            Graphics g = e.Graphics;
+            Rectangle r = ClientRectangle;
+            if (r.Width <= 0 || r.Height <= 0) return;
+            using (SolidBrush b = new SolidBrush(Theme.Bg)) g.FillRectangle(b, r);
+
+            int glowH = Math.Min(260, r.Height);
+            if (glowH > 4)
+            {
+                using (LinearGradientBrush glow = new LinearGradientBrush(
+                    new Rectangle(0, 0, r.Width, glowH), Theme.BgGlow, Theme.Bg, LinearGradientMode.Vertical))
+                {
+                    g.FillRectangle(glow, 0, 0, r.Width, glowH);
+                }
+            }
+
+            using (Pen grid = new Pen(Color.FromArgb(12, 24, 43)))
+            {
+                int step = 44;
+                for (int x = 0; x < r.Width; x += step) g.DrawLine(grid, x, 0, x, r.Height);
+                for (int y = 0; y < r.Height; y += step) g.DrawLine(grid, 0, y, r.Width, y);
+            }
+
+            if (DropHint && r.Width > 80 && r.Height > 80)
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                Rectangle box = new Rectangle(14, 14, r.Width - 29, r.Height - 29);
+                using (GraphicsPath path = ImageLoader.RoundedRect(box, 16))
+                using (Pen p = new Pen(Theme.Orange, 2f))
+                {
+                    p.DashStyle = DashStyle.Dash;
+                    g.DrawPath(p, path);
+                }
+                using (Font f = Theme.F(13f, FontStyle.Bold))
+                    TextRenderer.DrawText(g, DropHintText, f, box, Theme.Orange,
+                        TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+            }
+        }
+        catch { }
+        base.OnPaint(e);
+    }
+}
+
+// Navy card with a soft border.
+// Progress bar with a percentage inside it.
+internal sealed class ProgBar : Control
+{
+    private int val;
+    public ProgBar() { SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true); Height = 22; BackColor = Color.Transparent; }
+    public int Value { get { return val; } set { val = Math.Max(0, Math.Min(100, value)); Invalidate(); } }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+        Rectangle r = new Rectangle(0, 0, Width - 1, Height - 1);
+        using (GraphicsPath tr = ImageLoader.RoundedRect(r, 8))
+        {
+            using (SolidBrush b = new SolidBrush(Theme.Field)) g.FillPath(b, tr);
+            if (val > 0)
+            {
+                g.SetClip(tr);
+                int w = Math.Max(14, (int)(r.Width * val / 100.0));
+                using (LinearGradientBrush lb = new LinearGradientBrush(new Rectangle(0, 0, Math.Max(w, 2), r.Height + 1), Theme.Blue, Theme.BlueLight, 0f)) g.FillRectangle(lb, 0, 0, w, r.Height + 1);
+                g.ResetClip();
+            }
+            using (Pen pen = new Pen(Theme.CardBorder)) g.DrawPath(pen, tr);
+        }
+        using (Font f = Theme.F(8.5f, FontStyle.Bold)) using (SolidBrush t = new SolidBrush(val > 48 ? Theme.OnBlue : Theme.Text))
+        {
+            StringFormat sf = new StringFormat(); sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center;
+            g.DrawString(val + "%", f, t, new RectangleF(0, 0, Width, Height), sf);
+        }
+    }
+}
+
+internal sealed class CardPanel : Panel
+{
+    public CardPanel()
+    {
+        BackColor = Theme.Card;
+        Padding = new Padding(16, 14, 16, 14);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        try
+        {
+            Rectangle r = new Rectangle(0, 0, Width - 1, Height - 1);
+            if (r.Width > 2 && r.Height > 2)
+            {
+                using (GraphicsPath path = ImageLoader.RoundedRect(r, 10))
+                using (Pen pen = new Pen(Theme.CardBorder))
+                {
+                    e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                    e.Graphics.DrawPath(pen, path);
+                }
+            }
+        }
+        catch { }
+    }
+}
+
+// Small info bar with one RTL line of text (painted, so it never overflows its box).
+internal sealed class NoteBar : Panel
+{
+    private readonly string text;
+    private readonly Font font;
+
+    public NoteBar(string text)
+    {
+        this.text = text ?? "";
+        font = Theme.F(8.5f, FontStyle.Regular);
+        BackColor = Color.FromArgb(12, 34, 58);
+        DoubleBuffered = true;
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        try
+        {
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using (GraphicsPath path = ImageLoader.RoundedRect(new Rectangle(0, 0, Width - 1, Height - 1), 8))
+            using (SolidBrush fill = new SolidBrush(BackColor))
+                e.Graphics.FillPath(fill, path);
+            TextRenderer.DrawText(e.Graphics, text, font, new Rectangle(10, 0, Math.Max(10, Width - 20), Height), Theme.Muted,
+                TextFormatFlags.RightToLeft | TextFormatFlags.Right | TextFormatFlags.VerticalCenter |
+                TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+        }
+        catch { }
+        base.OnPaint(e);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing && font != null) { try { font.Dispose(); } catch { } }
+        base.Dispose(disposing);
+    }
+}
+
+// Sidebar footer: the credit name and phone, following the fields on the start-screen page.
+internal sealed class CreditFooter : Panel
+{
+    private readonly Font nameFont;
+    private readonly Font phoneFont;
+    private string name = "";
+    private string phone = "";
+
+    public CreditFooter()
+    {
+        nameFont = Theme.F(8.25f, FontStyle.Bold);
+        phoneFont = new Font("Consolas", 8.25f);
+        BackColor = Theme.Sidebar;
+        DoubleBuffered = true;
+    }
+
+    public void Set(string newName, string newPhone)
+    {
+        name = newName ?? "";
+        phone = newPhone ?? "";
+        try { Invalidate(); } catch { }
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        try
+        {
+            TextRenderer.DrawText(e.Graphics, name, nameFont, new Rectangle(0, 6, Width, 20), Color.FromArgb(206, 222, 242),
+                TextFormatFlags.RightToLeft | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
+                TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+            if (phone.Length > 0)
+            {
+                TextRenderer.DrawText(e.Graphics, phone, phoneFont, new Rectangle(0, 26, Width, 20), Theme.Blue,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+            }
+        }
+        catch { }
+        base.OnPaint(e);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            if (nameFont != null) { try { nameFont.Dispose(); } catch { } }
+            if (phoneFont != null) { try { phoneFont.Dispose(); } catch { } }
+        }
+        base.Dispose(disposing);
+    }
+}
+
+// Small orange pill used next to section titles; measures its own text so nothing is clipped.
+internal sealed class TagPill : Control
+{
+    private readonly string text;
+    private readonly Font font;
+
+    public TagPill(string text, int width)
+    {
+        this.text = text ?? "";
+        font = Theme.F(8f, FontStyle.Bold);
+        SetStyle(ControlStyles.SupportsTransparentBackColor | ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+        BackColor = Color.Transparent;
+        RightToLeft = RightToLeft.Yes;
+        Size = new Size(Math.Max(48, width), 21);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        try
+        {
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using (GraphicsPath path = ImageLoader.RoundedRect(new Rectangle(0, 0, Width - 1, Height - 1), 9))
+            using (SolidBrush fill = new SolidBrush(Color.FromArgb(52, 24, 9)))
+            using (Pen pen = new Pen(Color.FromArgb(120, Theme.Orange)))
+            {
+                e.Graphics.FillPath(fill, path);
+                e.Graphics.DrawPath(pen, path);
+            }
+            TextRenderer.DrawText(e.Graphics, text, font, new Rectangle(0, 0, Width, Height), Color.FromArgb(255, 186, 140),
+                TextFormatFlags.RightToLeft | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+        }
+        catch { }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing && font != null) { try { font.Dispose(); } catch { } }
+        base.Dispose(disposing);
+    }
+}
+
+// Selectable option card (radio behavior inside a group).
+internal sealed class OptionCard : Panel
+{
+    private readonly Label titleLabel;
+    private readonly Label subLabel;
+    private bool selected;
+    public event EventHandler Chosen;
+
+    public OptionCard(string title, string sub)
+    {
+        BackColor = Theme.Card;
+        Cursor = Cursors.Hand;
+        titleLabel = new Label();
+        titleLabel.Text = title;
+        titleLabel.Font = Theme.F(9.75f, FontStyle.Bold);
+        titleLabel.ForeColor = Theme.Text;
+        titleLabel.AutoSize = true;
+        titleLabel.RightToLeft = RightToLeft.Yes;
+        titleLabel.BackColor = Color.Transparent;
+        titleLabel.Location = new Point(12, 12);
+        titleLabel.Click += ForwardClick;
+
+        subLabel = new Label();
+        subLabel.Text = sub;
+        subLabel.Font = Theme.F(8.25f, FontStyle.Regular);
+        subLabel.ForeColor = Theme.Hint;
+        subLabel.RightToLeft = RightToLeft.Yes;
+        subLabel.BackColor = Color.Transparent;
+        subLabel.Location = new Point(12, 36);
+        subLabel.Click += ForwardClick;
+
+        Controls.Add(titleLabel);
+        Controls.Add(subLabel);
+        Resize += delegate { try { subLabel.Size = new Size(Math.Max(20, Width - 24), Math.Max(20, Height - 44)); } catch { } };
+    }
+
+    private void ForwardClick(object sender, EventArgs e) { OnClick(e); }
+
+    public bool Selected
+    {
+        get { return selected; }
+        set { selected = value; Invalidate(); }
+    }
+
+    protected override void OnClick(EventArgs e)
+    {
+        base.OnClick(e);
+        EventHandler h = Chosen;
+        if (h != null) h(this, e);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        try
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            Rectangle r = new Rectangle(0, 0, Width - 1, Height - 1);
+            if (r.Width <= 4 || r.Height <= 4) return;
+            using (GraphicsPath path = ImageLoader.RoundedRect(r, 9))
+            {
+                if (selected)
+                {
+                    using (SolidBrush fill = new SolidBrush(Theme.Selected)) g.FillPath(fill, path);
+                    using (Pen pen = new Pen(Theme.Blue, 1.6f)) g.DrawPath(pen, path);
+                }
+                else
+                {
+                    using (SolidBrush fill = new SolidBrush(Theme.Card)) g.FillPath(fill, path);
+                    using (Pen pen = new Pen(Theme.CardBorder)) g.DrawPath(pen, path);
+                }
+            }
+            // radio circle, top-left (end side in RTL)
+            Rectangle c = new Rectangle(Width - 27, 14, 15, 15);
+            using (Pen pen = new Pen(selected ? Theme.Blue : Color.FromArgb(58, 86, 120), 2))
+                g.DrawEllipse(pen, c);
+            if (selected)
+            {
+                using (SolidBrush b = new SolidBrush(Theme.Blue))
+                    g.FillEllipse(b, new Rectangle(Width - 23, 18, 7, 7));
+            }
+        }
+        catch { }
+    }
+}
+
+// Sidebar navigation item: number circle + label, active highlight, done check.
+internal sealed class NavButton : Panel
+{
+    private readonly string label;
+    private readonly int number;
+    private bool active;
+    private bool done;
+
+    public NavButton(string text, int num)
+    {
+        label = text;
+        number = num;
+        Height = 40;
+        Cursor = Cursors.Hand;
+        BackColor = Theme.Sidebar;
+        RightToLeft = RightToLeft.Yes;
+    }
+
+    public bool ActiveItem { get { return active; } set { active = value; Invalidate(); } }
+    public bool Done { get { return done; } set { done = value; Invalidate(); } }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        try
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            Rectangle body = new Rectangle(6, 3, Width - 12, Height - 6);
+            if (body.Width <= 4 || body.Height <= 4) return;
+
+            if (active)
+            {
+                using (GraphicsPath path = ImageLoader.RoundedRect(body, 7))
+                using (SolidBrush fill = new SolidBrush(Theme.Selected))
+                    g.FillPath(fill, path);
+                using (SolidBrush bar = new SolidBrush(Theme.Blue))
+                    g.FillRectangle(bar, new Rectangle(Width - 9, 9, 3, Height - 18));
+            }
+
+            // number circle at the right (start side in RTL)
+            int cx = Width - 26;
+            Rectangle circle = new Rectangle(cx - 10, Height / 2 - 10, 20, 20);
+            Color circleBorder = active ? Theme.Blue : Color.FromArgb(36, 64, 98);
+            if (done && !active)
+            {
+                using (SolidBrush b = new SolidBrush(Color.FromArgb(13, 48, 38))) g.FillEllipse(b, circle);
+                circleBorder = Color.FromArgb(30, 92, 68);
+            }
+            using (Pen pen = new Pen(circleBorder)) g.DrawEllipse(pen, circle);
+            if (done && !active)
+            {
+                using (Pen cp = new Pen(Theme.Green, 2f))
+                {
+                    cp.StartCap = LineCap.Round; cp.EndCap = LineCap.Round;
+                    g.DrawLines(cp, new PointF[] {
+                        new PointF(circle.X + 5, circle.Y + 10),
+                        new PointF(circle.X + 9, circle.Y + 14),
+                        new PointF(circle.X + 15, circle.Y + 6) });
+                }
+            }
+            else
+            {
+                string mark = number.ToString();
+                using (Font f = new Font("Segoe UI", 8.25f))
+                using (SolidBrush tb = new SolidBrush(active ? Theme.Blue : Theme.Hint))
+                {
+                    SizeF sz = g.MeasureString(mark, f);
+                    g.DrawString(mark, f, tb, circle.X + (circle.Width - sz.Width) / 2, circle.Y + (circle.Height - sz.Height) / 2);
+                }
+            }
+
+            using (Font f = new Font("Segoe UI", 9.75f, active ? FontStyle.Bold : FontStyle.Regular))
+            {
+                TextRenderer.DrawText(g, label, f, new Rectangle(10, 0, Math.Max(10, Width - 52), Height),
+                    active ? Theme.Text : Theme.Muted,
+                    TextFormatFlags.RightToLeft | TextFormatFlags.Right | TextFormatFlags.VerticalCenter |
+                    TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+            }
+        }
+        catch { }
+    }
+}
+
+// Mini live preview of the generated app's start screen.
+internal sealed class SplashPreview : Panel
+{
+    private Image logo;        // not owned
+    private Image fullImage;   // not owned
+    private string mode = "logo";
+    private string phone = "";
+    private string credit = "برمجة وتطوير سامي أحمد";
+
+    public SplashPreview()
+    {
+        Width = 190;
+        Height = 230;
+        BackColor = Theme.Bg;
+        DoubleBuffered = true;
+    }
+
+    public void SetState(Image newLogo, Image newFullImage, string newMode, string newPhone, string newCredit)
+    {
+        logo = newLogo;
+        fullImage = newFullImage;
+        mode = newMode ?? "logo";
+        phone = newPhone ?? "";
+        credit = newCredit ?? "";
+        try { Invalidate(); } catch { }
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        try
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            Rectangle r = new Rectangle(0, 0, Width - 1, Height - 1);
+            if (r.Width <= 4 || r.Height <= 4) return;
+
+            using (GraphicsPath path = ImageLoader.RoundedRect(r, 10))
+            using (Pen pen = new Pen(Theme.CardBorder))
+                g.DrawPath(pen, path);
+
+            Rectangle area = new Rectangle(8, 8, Width - 16, Height - 46);
+            if (area.Width <= 8 || area.Height <= 8) return;
+
+            if (mode == "imag" && fullImage != null)
+            {
+                try { g.DrawImage(fullImage, area); }
+                catch { using (SolidBrush b = new SolidBrush(Theme.Blue)) g.FillRectangle(b, area); }
+                using (SolidBrush b = new SolidBrush(Color.FromArgb(150, 0, 0, 0)))
+                    g.FillRectangle(b, new Rectangle(area.X, area.Bottom - 34, area.Width, 34));
+            }
+            else
+            {
+                using (LinearGradientBrush grad = new LinearGradientBrush(area, Color.FromArgb(9, 26, 47), Color.FromArgb(4, 12, 24), LinearGradientMode.Vertical))
+                    g.FillRectangle(grad, area);
+                using (SolidBrush bar = new SolidBrush(Theme.Blue))
+                    g.FillRectangle(bar, new Rectangle(area.X, area.Y, area.Width, 3));
+            }
+
+            if (mode != "imag")
+            {
+                Image img = logo;
+                if (img != null)
+                {
+                    int s = Math.Min(58, Math.Min(area.Width, area.Height) - 44);
+                    if (s > 8)
+                    {
+                        int ix = area.X + (area.Width - s) / 2;
+                        int iy = area.Y + Math.Max(10, (area.Height - s) / 2 - 26);
+                        try { g.DrawImage(img, ix, iy, s, s); } catch { }
+                    }
+                }
+            }
+
+            int creditTop = area.Bottom - (phone.Length > 0 ? 34 : 22);
+            using (Font f = new Font("Segoe UI", 7.5f, FontStyle.Bold))
+            {
+                TextRenderer.DrawText(g, credit, f, new Rectangle(area.X + 2, creditTop, area.Width - 4, 16),
+                    Color.FromArgb(238, 245, 255),
+                    TextFormatFlags.RightToLeft | TextFormatFlags.HorizontalCenter | TextFormatFlags.SingleLine |
+                    TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+            }
+            if (phone.Length > 0)
+            {
+                using (Font f = new Font("Consolas", 7.5f))
+                {
+                    TextRenderer.DrawText(g, phone, f, new Rectangle(area.X, creditTop + 16, area.Width, 14),
+                        Theme.BlueLight,
+                        TextFormatFlags.HorizontalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+                }
+            }
+
+            using (Font f = new Font("Segoe UI", 8.25f))
+            {
+                TextRenderer.DrawText(g, "معاينة شاشة البداية", f, new Rectangle(0, Height - 30, Width, 20), Theme.Hint,
+                    TextFormatFlags.RightToLeft | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
+                    TextFormatFlags.SingleLine);
+            }
+        }
+        catch { }
+    }
+}
+
+internal sealed class BuilderForm : Form
+{
+    private enum LogoMode { BuiltIn, File, Link }
+    private enum SplashMode { Logo, Image, Site }
+
+    private readonly TextBox urlBox;
+    private readonly TextBox creditBox;
+    private readonly TextBox phoneBox;
+    private readonly TextBox versionBox;
+    private readonly Panel pageLic;
+    private readonly NavButton navLic;
+    private CheckBox licEnable, licDesk, licMenu, licUninst, embedBrowser;
+    private CardPanel licCard, setCard;
+    private Panel licHost; private SkinScroll licScrollBar;
+    private Panel wizBar; private Button wizNext, wizBack; private Label wizHint; private int curStep;
+    private Button licHelpBtn, licSaveBtn; private ProgBar progBar; private Label licDevLabel, licModeLabel, licNoteOffline, licNoteServer, licAfterLabel, licNameLabel;
+    private TextBox licAfterUrl, licAfterMsg, licAfterHtml;
+    private RadioButton licRDays, licRDate, licRNone;
+    private SkinSpin licDaysBox, licDevBox;
+    private DateTimePicker licDatePick;
+    private SkinCombo licMode, licAfterKind, licOutKind;
+    private TextBox licUrl, licSetupName;
+
+    private readonly Label versionHint;
+    public const string ProgramVersion = "10.9.4";
+    private readonly TextBox logoUrlBox;
+    private readonly TextBox introUrlBox;
+    private readonly SkinSpin secondsBox;
+
+    private readonly OptionCard builtInCard;
+    private readonly OptionCard fileCard;
+    private readonly OptionCard linkCard;
+    private readonly OptionCard splashLogoCard;
+    private readonly OptionCard splashImageCard;
+    private readonly OptionCard splashSiteCard;
+
+    private readonly Label builtInHint;
+    private readonly Panel fileChip;
+    private readonly PictureBox fileThumb;
+    private readonly Label fileNameLabel;
+    private readonly Label fileDimsLabel;
+    private readonly Button changeLogoButton;
+    private readonly Button editLogoButton;
+    private readonly Button fetchLogoButton;
+    private readonly Panel linkRow;
+    private readonly Panel splashImageRow;
+    private readonly Panel splashSiteRow;
+    private readonly Button pickSplashButton;
+    private readonly Label splashImageLabel;
+
+    private readonly SplashPreview splashPreview;
+    private readonly PictureBox sidebarLogo;
+
+    private enum AppKind { Link, Static, Php }
+    private AppKind appKind = AppKind.Link;
+    private readonly OptionCard typeLinkCard, typeStaticCard, typePhpCard;
+    private readonly NavButton navType, navEngine;
+    private readonly Panel pageType, pageEngine;
+    private readonly CardPanel siteCard, projCard;
+    private readonly TextBox folderBox, sqlBox, dbNameBox, dbUserBox, dbPassBox, phpDirBox, mariaDirBox;
+    private readonly Panel dbPanel;
+    private readonly OptionCard php83Card, php82Card, php81Card, php74Card;
+    private string phpVersion = "8.2.36";
+    private readonly Label sumEngine;
+    private readonly NavButton navSite;
+    private readonly NavButton navLogo;
+    private readonly NavButton navSplash;
+    private readonly NavButton navBuild;
+    private readonly Panel pageSite;
+    private readonly Panel pageLogo;
+    private readonly Panel pageSplash;
+    private readonly Panel pageBuild;
+
+    private readonly Label sumSite;
+    private readonly Label sumCredit;
+    private readonly Label sumPhone;
+    private readonly Label sumLogo;
+    private readonly Label sumSplash;
+    private readonly Label sumSecs;
+    private readonly Button buildButton;
+    private readonly Label statusLabel;
+
+    private readonly CreditFooter sideCredit;
+    private readonly BackdropPanel content;
+    private readonly DropZone engZone;
+    private readonly DropZone dbZone;
+    private readonly Label autoLabel;
+    private bool dropHot;
+    private SiteScan lastScan;
+    private string lastScanFolder = "";
+    private readonly System.Collections.Generic.Dictionary<Control, Rectangle> baseBounds =
+        new System.Collections.Generic.Dictionary<Control, Rectangle>();
+
+    private SplashMode splashMode = SplashMode.Logo;
+    private string splashImagePath;
+    private byte[] splashImageBytes;
+    private Bitmap splashThumb;
+
+    private LogoMode mode = LogoMode.BuiltIn;
+    private string logoPath;
+    private Bitmap currentLogo;
+    private Bitmap editedLogo;
+    private byte[] rawIcoBytes;
+
+    private const string DefaultCredit = "برمجة وتطوير سامي أحمد";
+    private const string DefaultPhone = "01067765058";
+
+    private Label MakeLabel(string text, float size, FontStyle style, Color color, Point loc)
+    {
+        Label l = new Label();
+        l.Text = text;
+        l.Font = Theme.F(size, style);
+        l.ForeColor = color;
+        l.AutoSize = true;
+        l.RightToLeft = RightToLeft.Yes;
+        l.BackColor = Color.Transparent;
+        l.Location = loc;
+        return l;
+    }
+
+    private TextBox MakeBox(Point loc, int width, string cue)
+    {
+        TextBox t = new TextBox();
+        t.Location = loc;
+        t.Width = width;
+        t.RightToLeft = RightToLeft.No;
+        t.Font = new Font("Consolas", 10f);
+        t.BorderStyle = BorderStyle.FixedSingle;
+        t.BackColor = Theme.Field;
+        t.ForeColor = Theme.Text;
+        t.Tag = cue;                 // real placeholder, attached as a label later
+        return t;
+    }
+
+    private Button MakeButton(string text, Point loc, int width)
+    {
+        Button b = new Button();
+        b.Text = text;
+        b.Location = loc;
+        b.Size = new Size(width, 34);
+        b.RightToLeft = RightToLeft.Yes;
+        b.FlatStyle = FlatStyle.Flat;
+        b.FlatAppearance.BorderColor = Color.FromArgb(36, 68, 105);
+        b.FlatAppearance.MouseOverBackColor = Color.FromArgb(16, 40, 66);
+        b.BackColor = Color.FromArgb(13, 32, 56);
+        b.Font = Theme.F(9f, FontStyle.Bold);
+        b.ForeColor = Color.FromArgb(214, 231, 250);
+        return b;
+    }
+
+    private const int PageWidth = 708;
+
+    private static int TextWidth(string text, Font font)
+    {
+        try { return TextRenderer.MeasureText(text, font).Width; } catch { return 0; }
+    }
+
+    // Section header: title, step pill and subtitle, all aligned to the right edge.
+    private void AddHeader(Panel page, string title, string sub, string step)
+    {
+        Label t = MakeLabel(title, 16f, FontStyle.Bold, Theme.Text, new Point(0, 0));
+        int tw = TextWidth(title, t.Font);
+        t.Location = new Point(Math.Max(0, PageWidth - tw), 0);
+        page.Controls.Add(t);
+
+        TagPill pill = new TagPill(step, 78);
+        pill.Location = new Point(Math.Max(0, PageWidth - tw - 88), 5);
+        page.Controls.Add(pill);
+
+        Label sl = MakeLabel(sub, 9f, FontStyle.Regular, Theme.Muted, new Point(0, 34));
+        int sw = TextWidth(sub, sl.Font);
+        sl.Location = new Point(Math.Max(0, PageWidth - sw), 34);
+        page.Controls.Add(sl);
+    }
+
+    // Right-aligns a small hint line at the bottom of a page.
+    private void AddFoot(Panel page, string text, int y)
+    {
+        Label l = MakeLabel(text, 8.25f, FontStyle.Regular, Theme.Hint, new Point(0, y));
+        int w = TextWidth(text, l.Font);
+        l.Location = new Point(Math.Max(0, PageWidth - w), y);
+        page.Controls.Add(l);
+    }
+
+    public BuilderForm()
+    {
+        Text = "شبّاك v" + ProgramVersion + " - حوّل موقعك لبرنامج";
+        StartPosition = FormStartPosition.CenterScreen;
+        ClientSize = new Size(980, 640);
+        MinimumSize = new Size(1016, 719);
+        FormBorderStyle = FormBorderStyle.Sizable;
+        MaximizeBox = true;
+        WindowState = FormWindowState.Maximized;
+        BackColor = Theme.Bg;
+        Font = Theme.F(9.75f, FontStyle.Regular);
+        RightToLeft = RightToLeft.Yes;
+        RightToLeftLayout = true;
+        LoadWindowIcon();
+
+        // ---------- sidebar ----------
+        Panel sidebar = new Panel();
+        sidebar.Dock = DockStyle.Right;
+        sidebar.Width = 212;
+        sidebar.BackColor = Theme.Sidebar;
+
+        sidebarLogo = new PictureBox();
+        sidebarLogo.Size = new Size(40, 40);
+        sidebarLogo.Location = new Point(158, 20);
+        sidebarLogo.SizeMode = PictureBoxSizeMode.Zoom;
+        try { sidebarLogo.Image = ImageLoader.DefaultLogo(64); } catch { }
+
+        Label brandName = MakeLabel("شبّاك", 14f, FontStyle.Bold, Theme.Text, new Point(100, 22));
+        Label brandVer = MakeLabel("الإصدار " + ProgramVersion, 8.25f, FontStyle.Regular, Theme.Orange, new Point(100, 46));
+
+        navType = new NavButton("نوع التطبيق", 1);
+        navSite = new NavButton("المشروع", 2);
+        navEngine = new NavButton("المحرك", 3);
+        navLogo = new NavButton("اللوجو", 4);
+        navSplash = new NavButton("شاشة البداية", 5);
+        navBuild = new NavButton("الإنشاء", 7);
+        navLic = new NavButton("الاشتراك والتثبيت", 6);
+        NavButton[] navs = { navType, navSite, navEngine, navLogo, navSplash, navLic, navBuild };
+        for (int i = 0; i < navs.Length; i++)
+        {
+            navs[i].SetBounds(10, 80 + i * 44, 192, 40);
+            navs[i].Cursor = Cursors.Default; // passive progress indicator, steps change only with Back / Next
+            sidebar.Controls.Add(navs[i]);
+        }
+
+        Label aboutLink = MakeLabel("عن شبّاك", 9f, FontStyle.Regular, Theme.Muted, new Point(0, 0));
+        aboutLink.AutoSize = false; aboutLink.SetBounds(10, 80 + navs.Length * 44 + 10, 192, 26); aboutLink.TextAlign = ContentAlignment.MiddleCenter; aboutLink.Cursor = Cursors.Hand;
+        aboutLink.Click += delegate { ShowAbout(); };
+        brandVer.Cursor = Cursors.Hand; brandVer.Click += delegate { ShowAbout(); };
+        sidebar.Controls.Add(aboutLink);
+
+        CreditFooter sideFoot = new CreditFooter();
+        sideFoot.Dock = DockStyle.Bottom;
+        sideFoot.Height = 56;
+        sideCredit = sideFoot;
+
+        sidebar.Controls.Add(sidebarLogo);
+        sidebar.Controls.Add(brandName);
+        sidebar.Controls.Add(brandVer);
+        sidebar.Controls.Add(sideFoot);
+        sidebar.Paint += delegate(object s, PaintEventArgs e)
+        {
+            try { using (Pen p = new Pen(Color.FromArgb(20, 42, 68))) e.Graphics.DrawLine(p, 0, 0, 0, sidebar.Height); } catch { }
+        };
+
+        // ---------- content pages ----------
+        BackdropPanel c = new BackdropPanel();
+        content = c;
+        content.Dock = DockStyle.Fill;
+
+        pageType = new Panel(); pageType.Dock = DockStyle.Fill; pageType.BackColor = Color.Transparent; pageType.Padding = new Padding(30, 24, 30, 10);
+        pageEngine = new Panel(); pageEngine.Dock = DockStyle.Fill; pageEngine.BackColor = Color.Transparent; pageEngine.Padding = new Padding(30, 24, 30, 10);
+        pageSite = new Panel(); pageSite.Dock = DockStyle.Fill; pageSite.BackColor = Color.Transparent; pageSite.Padding = new Padding(30, 24, 30, 10);
+        pageLogo = new Panel(); pageLogo.Dock = DockStyle.Fill; pageLogo.BackColor = Color.Transparent; pageLogo.Padding = new Padding(30, 24, 30, 10);
+        pageSplash = new Panel(); pageSplash.Dock = DockStyle.Fill; pageSplash.BackColor = Color.Transparent; pageSplash.Padding = new Padding(30, 24, 30, 10);
+        pageLic = new Panel(); pageLic.Dock = DockStyle.Fill; pageLic.BackColor = Color.Transparent; pageLic.Padding = new Padding(0); pageLic.AutoScroll = false;
+        pageBuild = new Panel(); pageBuild.Dock = DockStyle.Fill; pageBuild.BackColor = Color.Transparent; pageBuild.Padding = new Padding(30, 24, 30, 10);
+
+        // ----- page: type -----
+        AddHeader(pageType, "نوع التطبيق", "إيه اللي هتحوّله لبرنامج ويندوز؟", "الخطوة 1");
+        CardPanel typeCard = new CardPanel();
+        typeCard.SetBounds(0, 66, 708, 250);
+        typeCard.Controls.Add(MakeLabel("اختار نوع المشروع", 10f, FontStyle.Bold, Theme.Text, new Point(14, 12)));
+        typeLinkCard = new OptionCard("رابط موقع", "موقع شغال على الإنترنت، البرنامج يفتحه في نافذة.");
+        typeStaticCard = new OptionCard("ملفات HTML / CSS / JS", "موقع جاهز في مجلد، بيتحط جوه الـ EXE.");
+        typePhpCard = new OptionCard("موقع PHP + قاعدة بيانات", "جديد: ملفات PHP وقاعدة البيانات في EXE واحد بدون XAMPP.");
+        typeLinkCard.SetBounds(14, 44, 216, 110); typeStaticCard.SetBounds(246, 44, 216, 110); typePhpCard.SetBounds(478, 44, 216, 110);
+        typeLinkCard.Chosen += delegate { SetAppKind(AppKind.Link); };
+        typeStaticCard.Chosen += delegate { SetAppKind(AppKind.Static); };
+        typePhpCard.Chosen += delegate { SetAppKind(AppKind.Php); };
+        typeCard.Controls.Add(typeLinkCard); typeCard.Controls.Add(typeStaticCard); typeCard.Controls.Add(typePhpCard);
+        NoteBar typeNote = new NoteBar("بيشتغل على أي جهاز ويندوز من غير تثبيت حاجة. وضع PHP حجمه حوالي 45 ميجا.");
+        typeNote.SetBounds(14, 176, 680, 44);
+        typeCard.Controls.Add(typeNote);
+        pageType.Controls.Add(typeCard);
+
+        // ----- page: engine (PHP only) -----
+        AddHeader(pageEngine, "المحرك", "نسخة PHP ومصدر ملفات PHP وقاعدة البيانات.", "الخطوة 3");
+        CardPanel engCard = new CardPanel();
+        engCard.SetBounds(0, 66, 708, 330);
+        engCard.Controls.Add(MakeLabel("نسخة PHP", 10f, FontStyle.Bold, Theme.Text, new Point(14, 12)));
+        php83Card = new OptionCard("PHP 8.3", "أحدث نسخة.");
+        php82Card = new OptionCard("PHP 8.2", "موصى بها.");
+        php81Card = new OptionCard("PHP 8.1", "لمواقع أقدم شوية.");
+        php74Card = new OptionCard("PHP 7.4", "ويندوز 7 و 8 (قاعدة 10.4).");
+        php83Card.SetBounds(14, 42, 164, 74); php82Card.SetBounds(190, 42, 164, 74); php81Card.SetBounds(366, 42, 164, 74); php74Card.SetBounds(542, 42, 152, 74);
+        php74Card.Chosen += delegate { SetPhp("7.4.33"); };
+        php83Card.Chosen += delegate { SetPhp("8.3.37"); };
+        php82Card.Chosen += delegate { SetPhp("8.2.36"); };
+        php81Card.Chosen += delegate { SetPhp("8.1.34"); };
+        engCard.Controls.Add(php83Card); engCard.Controls.Add(php82Card); engCard.Controls.Add(php81Card); engCard.Controls.Add(php74Card);
+        engCard.Controls.Add(MakeLabel("مجلد PHP جاهز (اختياري - فاضي = تحميل تلقائي من php.net)", 9f, FontStyle.Bold, Theme.Muted, new Point(14, 134)));
+        phpDirBox = MakeBox(new Point(14, 158), 540, "فاضي = تحميل تلقائي (أو اسحب مجلد PHP هنا)");
+        Button phpBtn = MakeButton("اختيار مجلد", new Point(566, 155), 120);
+        phpBtn.Click += delegate { PickFolder(phpDirBox, "اختار مجلد PHP (فيه php.exe)"); };
+        engCard.Controls.Add(phpDirBox); engCard.Controls.Add(phpBtn);
+        engCard.Controls.Add(MakeLabel("مجلد MariaDB / MySQL جاهز (اختياري - فاضي = تحميل تلقائي)", 9f, FontStyle.Bold, Theme.Muted, new Point(14, 200)));
+        mariaDirBox = MakeBox(new Point(14, 224), 540, "فاضي = تحميل تلقائي (أو اسحب مجلد MariaDB هنا)");
+        Button mariaBtn = MakeButton("اختيار مجلد", new Point(566, 221), 120);
+        mariaBtn.Click += delegate { PickFolder(mariaDirBox, "اختار مجلد MariaDB (فيه bin)"); };
+        engCard.Controls.Add(mariaDirBox); engCard.Controls.Add(mariaBtn);
+        engZone = new DropZone("اسحب مجلد PHP أو مجلد MariaDB هنا (أو اضغط اختيار مجلد)");
+        engZone.SetBounds(14, 268, 680, 44);
+        engCard.Controls.Add(engZone);
+        pageEngine.Controls.Add(engCard);
+
+        // ----- page: site -----
+        AddHeader(pageSite, "الموقع", "اللينك أو مجلد الملفات اللي البرنامج الناتج هيفتحه.", "الخطوة 2");
+
+        siteCard = new CardPanel();
+        siteCard.SetBounds(0, 66, 708, 196);
+        siteCard.Controls.Add(MakeLabel("بيانات الموقع", 10f, FontStyle.Bold, Theme.Text, new Point(14, 12)));
+        siteCard.Controls.Add(MakeLabel("رابط الموقع", 9.5f, FontStyle.Bold, Theme.Muted, new Point(14, 44)));
+        urlBox = MakeBox(new Point(14, 68), 660, "مثال: google.com");
+        siteCard.Controls.Add(urlBox);
+        Label urlHint = MakeLabel("لو نسيت https:// البرنامج هيضيفها لوحده.", 8.25f, FontStyle.Regular, Theme.Hint, new Point(14, 98));
+        siteCard.Controls.Add(urlHint);
+
+        NoteBar moveNote = new NoteBar("اسمك ورقم تليفونك مكانهم بقى في قسم «شاشة البداية».");
+        moveNote.SetBounds(14, 130, 660, 44);
+        siteCard.Controls.Add(moveNote);
+
+        pageSite.Controls.Add(siteCard);
+
+        projCard = new CardPanel();
+        projCard.SetBounds(0, 66, 708, 330);
+        projCard.Controls.Add(MakeLabel("ملفات المشروع", 10f, FontStyle.Bold, Theme.Text, new Point(14, 12)));
+        projCard.Controls.Add(MakeLabel("مجلد الموقع (فيه index.html أو index.php)", 9.5f, FontStyle.Bold, Theme.Muted, new Point(14, 42)));
+        folderBox = MakeBox(new Point(14, 66), 540, "اسحب مجلد الموقع هنا، أو اضغط اختيار مجلد");
+        Button folderBtn = MakeButton("اختيار مجلد", new Point(566, 63), 120);
+        folderBtn.Click += delegate { PickFolder(folderBox, "اختار مجلد الموقع"); };
+        projCard.Controls.Add(folderBox); projCard.Controls.Add(folderBtn);
+        dbPanel = new Panel(); dbPanel.SetBounds(0, 116, 708, 200); dbPanel.BackColor = Color.Transparent;
+        dbPanel.Controls.Add(MakeLabel("ملف قاعدة البيانات SQL (اختياري - بيتستورد أول تشغيل)", 9.5f, FontStyle.Bold, Theme.Muted, new Point(14, 8)));
+        sqlBox = MakeBox(new Point(14, 32), 540, "ملف SQL لو موجود (مش إجباري)");
+        Button sqlBtn = MakeButton("اختيار ملف", new Point(566, 29), 120);
+        sqlBtn.Click += delegate { PickSql(); };
+        dbPanel.Controls.Add(sqlBox); dbPanel.Controls.Add(sqlBtn);
+        dbPanel.Controls.Add(MakeLabel("اسم القاعدة", 9f, FontStyle.Bold, Theme.Muted, new Point(14, 74)));
+        dbNameBox = MakeBox(new Point(14, 98), 200, "اسم القاعدة (بيتقرأ لوحده)");
+        dbPanel.Controls.Add(MakeLabel("المستخدم", 9f, FontStyle.Bold, Theme.Muted, new Point(240, 74)));
+        dbUserBox = MakeBox(new Point(240, 98), 200, "root");
+        dbPanel.Controls.Add(MakeLabel("الباسورد (فاضي لو root)", 9f, FontStyle.Bold, Theme.Muted, new Point(466, 74)));
+        dbPassBox = MakeBox(new Point(466, 98), 220, ""); 
+        dbPanel.Controls.Add(dbNameBox); dbPanel.Controls.Add(dbUserBox); dbPanel.Controls.Add(dbPassBox);
+        autoLabel = MakeLabel("", 8.25f, FontStyle.Regular, Theme.Green, new Point(14, 95));
+        autoLabel.AutoSize = false;
+        autoLabel.AutoEllipsis = true;
+        autoLabel.Size = new Size(660, 16);
+        projCard.Controls.Add(autoLabel);
+        dbZone = new DropZone("اسحب ملف .sql هنا، وخلي اسم القاعدة واليوزر والباسورد زي config.php بتاع موقعك");
+        dbZone.SetBounds(14, 144, 672, 44);
+        dbPanel.Controls.Add(dbZone);
+        projCard.Controls.Add(dbPanel);
+        pageSite.Controls.Add(projCard);
+        AddFoot(pageSite, "بيشتغل مع Edge أو Chrome أو Firefox، وبيفتح الموقع في نافذة لوحده.", 276);
+
+        // ----- page: logo -----
+        AddHeader(pageLogo, "لوجو البرنامج", "الصورة اللي هتبقى أيقونة البرنامج الناتج، وتظهر في شاشة البداية.", "الخطوة 4");
+
+        CardPanel logoCard = new CardPanel();
+        logoCard.SetBounds(0, 66, 708, 216);
+        logoCard.Controls.Add(MakeLabel("مصدر اللوجو", 10f, FontStyle.Bold, Theme.Text, new Point(14, 12)));
+
+        builtInCard = new OptionCard("لوجو جاهز", "لوجو شبّاك الأزرق، مظبوط على المربع كامل.");
+        fileCard = new OptionCard("صورة من جهازي", "اختار صورة من الكمبيوتر، مع إمكانية القص والتكبير.");
+        linkCard = new OptionCard("لينك صورة", "حط لينك صورة والبرنامج ينزّلها وقت الإنشاء.");
+        builtInCard.SetBounds(14, 42, 216, 86);
+        fileCard.SetBounds(246, 42, 216, 86);
+        linkCard.SetBounds(478, 42, 216, 86);
+        builtInCard.Chosen += delegate { SetMode(LogoMode.BuiltIn); };
+        fileCard.Chosen += delegate { SetMode(LogoMode.File); };
+        linkCard.Chosen += delegate { SetMode(LogoMode.Link); };
+        logoCard.Controls.Add(builtInCard);
+        logoCard.Controls.Add(fileCard);
+        logoCard.Controls.Add(linkCard);
+
+        fileChip = new Panel();
+        fileChip.SetBounds(14, 142, 680, 56);
+        fileChip.BackColor = Color.FromArgb(8, 22, 40);
+        fileThumb = new PictureBox();
+        fileThumb.SetBounds(10, 7, 42, 42);
+        fileThumb.SizeMode = PictureBoxSizeMode.Zoom;
+        fileThumb.BackColor = Color.FromArgb(12, 30, 52);
+        fileNameLabel = MakeLabel("مفيش صورة مختارة", 9f, FontStyle.Bold, Theme.Text, new Point(64, 12));
+        fileNameLabel.AutoEllipsis = true; fileNameLabel.AutoSize = false; fileNameLabel.Size = new Size(360, 20);
+        fileDimsLabel = MakeLabel("", 8.25f, FontStyle.Regular, Theme.Hint, new Point(64, 32));
+        changeLogoButton = MakeButton("تغيير الصورة", new Point(454, 11), 104);
+        editLogoButton = MakeButton("تعديل (قص وتكبير)", new Point(566, 11), 104);
+        changeLogoButton.Click += PickLogo;
+        editLogoButton.Click += EditLogo;
+        fileChip.Controls.Add(fileThumb);
+        fileChip.Controls.Add(fileNameLabel);
+        fileChip.Controls.Add(fileDimsLabel);
+        fileChip.Controls.Add(changeLogoButton);
+        fileChip.Controls.Add(editLogoButton);
+        fileChip.Paint += delegate(object s, PaintEventArgs e)
+        {
+            try { using (Pen p = new Pen(Color.FromArgb(40, 76, 116))) { p.DashStyle = DashStyle.Dash; e.Graphics.DrawRectangle(p, 0, 0, fileChip.Width - 1, fileChip.Height - 1); } } catch { }
+        };
+
+        linkRow = new Panel();
+        linkRow.SetBounds(14, 142, 680, 56);
+        linkRow.BackColor = Color.Transparent;
+        logoUrlBox = MakeBox(new Point(0, 12), 420, "https://example.com/logo.png");
+        fetchLogoButton = MakeButton("تحميل الصورة", new Point(432, 8), 120);
+        fetchLogoButton.Click += FetchLogo;
+        linkRow.Controls.Add(logoUrlBox);
+        linkRow.Controls.Add(fetchLogoButton);
+
+        builtInHint = MakeLabel("هيستخدم لوجو شبّاك الجاهز - تقدر تختار صورة من جهازك أو من لينك في أي وقت.", 8.25f, FontStyle.Regular, Theme.Hint, new Point(14, 154));
+        logoCard.Controls.Add(builtInHint);
+        logoCard.Controls.Add(fileChip);
+        logoCard.Controls.Add(linkRow);
+        pageLogo.Controls.Add(logoCard);
+
+        CardPanel sizeCard = new CardPanel();
+        sizeCard.SetBounds(0, 296, 708, 96);
+        sizeCard.Controls.Add(MakeLabel("مقاس الصورة المفضل", 10f, FontStyle.Bold, Theme.Text, new Point(14, 12)));
+        sizeCard.Controls.Add(MakeLabel("مربعة PNG بخلفية شفافة، 512×512 بكسل أو أكبر (أقل حاجة 128×128).", 8.25f, FontStyle.Regular, Theme.Hint, new Point(14, 38)));
+        sizeCard.Controls.Add(MakeLabel("بيقبل: PNG / JPG / BMP / GIF / ICO - وأي صورة كبيرة بتتصغّر تلقائي.", 8.25f, FontStyle.Regular, Theme.Hint, new Point(14, 60)));
+        pageLogo.Controls.Add(sizeCard);
+
+        // ----- page: splash -----
+        AddHeader(pageSplash, "شاشة البداية", "اللي بتظهر أول ما البرنامج الناتج يفتح، قبل ما الموقع يظهر.", "الخطوة 5");
+
+        splashPreview = new SplashPreview();
+        splashPreview.SetBounds(0, 66, 190, 230);
+
+        CardPanel splashCard = new CardPanel();
+        splashCard.SetBounds(206, 66, 502, 330);
+        splashCard.Controls.Add(MakeLabel("شكل شاشة البداية", 10f, FontStyle.Bold, Theme.Text, new Point(14, 12)));
+
+        splashLogoCard = new OptionCard("شعار + كريديت", "الشعار في النص مع اسمك ورقمك.");
+        splashImageCard = new OptionCard("صورة من جهازي", "صورة بتملا الشاشة كلها.");
+        splashSiteCard = new OptionCard("موقع يفتح الأول", "لينك تاني يفتح قبل الموقع الأساسي.");
+        splashLogoCard.SetBounds(14, 42, 150, 92);
+        splashImageCard.SetBounds(172, 42, 150, 92);
+        splashSiteCard.SetBounds(330, 42, 150, 92);
+        splashLogoCard.Chosen += delegate { SetSplashMode(SplashMode.Logo); };
+        splashImageCard.Chosen += delegate { SetSplashMode(SplashMode.Image); };
+        splashSiteCard.Chosen += delegate { SetSplashMode(SplashMode.Site); };
+        splashCard.Controls.Add(splashLogoCard);
+        splashCard.Controls.Add(splashImageCard);
+        splashCard.Controls.Add(splashSiteCard);
+
+        splashImageRow = new Panel();
+        splashImageRow.SetBounds(14, 148, 470, 44);
+        splashImageRow.BackColor = Color.Transparent;
+        pickSplashButton = MakeButton("اختيار صورة الشاشة...", new Point(0, 4), 160);
+        pickSplashButton.Click += PickSplashImage;
+        splashImageLabel = MakeLabel("مفيش صورة مختارة", 8.25f, FontStyle.Regular, Theme.Hint, new Point(168, 13));
+        splashImageLabel.AutoEllipsis = true; splashImageLabel.AutoSize = false; splashImageLabel.Size = new Size(300, 22);
+        splashImageRow.Controls.Add(pickSplashButton);
+        splashImageRow.Controls.Add(splashImageLabel);
+
+        splashSiteRow = new Panel();
+        splashSiteRow.SetBounds(14, 148, 470, 44);
+        splashSiteRow.BackColor = Color.Transparent;
+        introUrlBox = MakeBox(new Point(0, 9), 460, "مثال: https://your-intro-page.com");
+        splashSiteRow.Controls.Add(introUrlBox);
+
+        splashCard.Controls.Add(splashImageRow);
+        splashCard.Controls.Add(splashSiteRow);
+
+        splashCard.Controls.Add(MakeLabel("مدة ظهور الشاشة (بالثواني)", 9.5f, FontStyle.Bold, Theme.Muted, new Point(14, 214)));
+        secondsBox = new SkinSpin();
+        secondsBox.SetBounds(14, 238, 110, 30);
+        secondsBox.Minimum = 0;
+        secondsBox.Maximum = 30;
+        secondsBox.Value = 3;
+        secondsBox.Font = Theme.F(10f, FontStyle.Regular);
+        secondsBox.BackColor = Theme.Field;
+        secondsBox.ForeColor = Theme.Text;
+        splashCard.Controls.Add(secondsBox);
+        splashCard.Controls.Add(MakeLabel("من 0 (من غير شاشة بداية خالص) لحد 30 ثانية.", 8.25f, FontStyle.Regular, Theme.Hint, new Point(14, 274)));
+
+        pageSplash.Controls.Add(splashCard);
+        pageSplash.Controls.Add(splashPreview);
+
+        // ----- credit card (name + phone) -----
+        CardPanel creditCard = new CardPanel();
+        creditCard.SetBounds(206, 406, 502, 128);
+        creditCard.Controls.Add(MakeLabel("اسمك ورقم تليفونك", 10f, FontStyle.Bold, Theme.Text, new Point(14, 10)));
+        creditCard.Controls.Add(MakeLabel("بيظهروا تحت الشعار في شاشة البداية.", 8.25f, FontStyle.Regular, Theme.Hint, new Point(14, 34)));
+
+        creditCard.Controls.Add(MakeLabel("الاسم", 9f, FontStyle.Bold, Theme.Muted, new Point(14, 60)));
+        creditBox = new TextBox();
+        creditBox.Location = new Point(14, 82);
+        creditBox.Width = 292;
+        creditBox.RightToLeft = RightToLeft.Yes;
+        creditBox.Font = Theme.F(10f, FontStyle.Regular);
+        creditBox.BorderStyle = BorderStyle.FixedSingle;
+        creditBox.BackColor = Theme.Field;
+        creditBox.ForeColor = Theme.Text;
+        creditBox.Text = DefaultCredit;
+        creditCard.Controls.Add(creditBox);
+
+        creditCard.Controls.Add(MakeLabel("رقم التليفون", 9f, FontStyle.Bold, Theme.Muted, new Point(322, 60)));
+        phoneBox = new TextBox();
+        phoneBox.Location = new Point(322, 82);
+        phoneBox.Width = 166;
+        phoneBox.RightToLeft = RightToLeft.No;
+        phoneBox.Font = new Font("Consolas", 10f);
+        phoneBox.BorderStyle = BorderStyle.FixedSingle;
+        phoneBox.BackColor = Theme.Field;
+        phoneBox.ForeColor = Theme.Text;
+        phoneBox.Text = DefaultPhone;
+        creditCard.Controls.Add(phoneBox);
+
+        pageSplash.Controls.Add(creditCard);
+
+
+        // ----- page: subscription + setup (step 7) -----
+        licHost = new Panel(); licHost.BackColor = Color.Transparent; licHost.Width = 708; licHost.Height = 600;
+        pageLic.Controls.Add(licHost);
+        licScrollBar = new SkinScroll(); licScrollBar.Visible = false; pageLic.Controls.Add(licScrollBar); licScrollBar.BringToFront();
+        licScrollBar.Scrolled += delegate { CenterLic(); };
+        pageLic.Resize += delegate { UpdateLicScroll(); };
+        Application.AddMessageFilter(new LicWheel(this));
+        pageLic.Resize += delegate { CenterLic(); };
+        AddHeader(licHost, "الاشتراك والتثبيت", "مدة تشغيل البرنامج عند العميل، وشكل الملف النهائي (EXE أو Setup).", "الخطوة 6");
+        licCard = new CardPanel();
+        licCard.Controls.Add(MakeLabel("وضع الاشتراك (للمشاريع المحلية HTML / PHP فقط)", 10f, FontStyle.Bold, Theme.Text, new Point(14, 10)));
+        licEnable = LicCheck("فعّل الاشتراك", false); licEnable.CheckedChanged += delegate { LayoutLic(); };
+        licRDays = new SkinRadio(); licRDays.Text = "عدد أيام من أول تشغيل"; licRDays.Checked = true;
+        licRDate = new SkinRadio(); licRDate.Text = "تاريخ انتهاء";
+        licRNone = new SkinRadio(); licRNone.Text = "من غير مدة";
+        foreach (RadioButton rb in new[] { licRDays, licRDate, licRNone }) { rb.ForeColor = Theme.Text; rb.RightToLeft = RightToLeft.Yes; rb.CheckedChanged += delegate { LayoutLic(); }; licCard.Controls.Add(rb); }
+        licDaysBox = new SkinSpin(); licDaysBox.Minimum = 0; licDaysBox.Maximum = 3650; licDaysBox.Value = 30; licDaysBox.BackColor = Theme.Field; licDaysBox.ForeColor = Theme.Text; licCard.Controls.Add(licDaysBox);
+        licDatePick = new DateTimePicker(); licDatePick.Format = DateTimePickerFormat.Short; licDatePick.Value = DateTime.Today.AddDays(30); licCard.Controls.Add(licDatePick);
+        licDevLabel = MakeLabel("عدد الأجهزة المسموحة", 9f, FontStyle.Bold, Theme.Muted, new Point(14, 0)); licCard.Controls.Add(licDevLabel);
+        licDevBox = new SkinSpin(); licDevBox.Minimum = 1; licDevBox.Maximum = 999; licDevBox.Value = 1; licDevBox.BackColor = Theme.Field; licDevBox.ForeColor = Theme.Text; licCard.Controls.Add(licDevBox);
+        licDevBox.ValueChanged += delegate { LayoutLic(); };
+        licModeLabel = MakeLabel("طريقة التحقق", 9f, FontStyle.Bold, Theme.Muted, new Point(14, 0)); licCard.Controls.Add(licModeLabel);
+        licMode = new SkinCombo(); licMode.Items.AddRange(new object[] { "بدون سيرفر (جهاز واحد، أوفلاين)", "سيرفر PHP (رابط check.php)" }); licMode.SelectedIndex = 0; licMode.RightToLeft = RightToLeft.Yes; licMode.SelectedIndexChanged += delegate { LayoutLic(); }; licCard.Controls.Add(licMode);
+        licHelpBtn = new Button(); licHelpBtn.Text = "؟  إزاي يشتغل السيرفر"; licHelpBtn.FlatStyle = FlatStyle.Flat; licHelpBtn.FlatAppearance.BorderColor = Theme.Orange; licHelpBtn.FlatAppearance.BorderSize = 1; licHelpBtn.BackColor = Color.FromArgb(9, 26, 47); licHelpBtn.ForeColor = Theme.Orange; licHelpBtn.Font = Theme.F(9f, FontStyle.Bold); licHelpBtn.Cursor = Cursors.Hand; licHelpBtn.RightToLeft = RightToLeft.Yes;
+        licSaveBtn = new Button(); licSaveBtn.Text = "حفظ ملف السيرفر"; licSaveBtn.FlatStyle = FlatStyle.Flat; licSaveBtn.FlatAppearance.BorderColor = Theme.Blue; licSaveBtn.FlatAppearance.BorderSize = 1; licSaveBtn.BackColor = Color.FromArgb(9, 26, 47); licSaveBtn.ForeColor = Theme.BlueLight; licSaveBtn.Font = Theme.F(9f, FontStyle.Bold); licSaveBtn.Cursor = Cursors.Hand; licSaveBtn.RightToLeft = RightToLeft.Yes;
+        licSaveBtn.Click += delegate { SaveServerFile(); }; licCard.Controls.Add(licSaveBtn);
+        licHelpBtn.Click += delegate { using (ServerGuideForm gf = new ServerGuideForm(ServerPhp)) gf.ShowDialog(this); }; licCard.Controls.Add(licHelpBtn);
+        licUrl = new TextBox(); licUrl.RightToLeft = RightToLeft.No; licUrl.BackColor = Theme.Field; licUrl.ForeColor = Theme.Text; licUrl.BorderStyle = BorderStyle.FixedSingle; licUrl.Text = ""; licCard.Controls.Add(licUrl);
+        licNoteOffline = MakeLabel("أوفلاين: بيقفل البرنامج على جهاز واحد ويتحقق من التاريخ فقط. العدد 2+ محتاج سيرفر.", 8.25f, FontStyle.Regular, Theme.Hint, new Point(14, 0)); licCard.Controls.Add(licNoteOffline);
+        licNoteServer = MakeLabel("الصق رابط license-server.php بعد رفعه على استضافتك (مثال: https://yoursite.com/license-server.php). الزرار اللي جنب الخانة بيشرح الخطوات.", 8.25f, FontStyle.Regular, Theme.Hint, new Point(14, 0)); licCard.Controls.Add(licNoteServer);
+        licAfterLabel = MakeLabel("بعد انتهاء الاشتراك يفتح", 9f, FontStyle.Bold, Theme.Muted, new Point(14, 0)); licCard.Controls.Add(licAfterLabel);
+        licAfterKind = new SkinCombo(); licAfterKind.Items.AddRange(new object[] { "رابط موقع", "صفحة HTML (ملف)", "رسالة جاهزة" }); licAfterKind.SelectedIndex = 0; licAfterKind.RightToLeft = RightToLeft.Yes; licAfterKind.SelectedIndexChanged += delegate { LayoutLic(); }; licCard.Controls.Add(licAfterKind);
+        licAfterUrl = new TextBox(); licAfterUrl.RightToLeft = RightToLeft.No; licAfterUrl.BackColor = Theme.Field; licAfterUrl.ForeColor = Theme.Text; licAfterUrl.BorderStyle = BorderStyle.FixedSingle; licAfterUrl.Text = ""; licCard.Controls.Add(licAfterUrl);
+        licAfterMsg = new TextBox(); licAfterMsg.Multiline = true; licAfterMsg.RightToLeft = RightToLeft.Yes; licAfterMsg.BackColor = Theme.Field; licAfterMsg.ForeColor = Theme.Text; licAfterMsg.BorderStyle = BorderStyle.FixedSingle; licAfterMsg.Text = "انتهى الاشتراك. تواصل مع المطوّر للتجديد."; licCard.Controls.Add(licAfterMsg);
+        licAfterHtml = new TextBox(); licAfterHtml.ReadOnly = true; licAfterHtml.RightToLeft = RightToLeft.Yes; licAfterHtml.BackColor = Theme.Field; licAfterHtml.ForeColor = Theme.Text; licAfterHtml.BorderStyle = BorderStyle.FixedSingle; licAfterHtml.Text = "اسحب ملف HTML هنا أو دوس للاختيار"; licAfterHtml.AllowDrop = true; licAfterHtml.Cursor = Cursors.Hand;
+        licAfterHtml.DragEnter += delegate (object so, DragEventArgs de) { de.Effect = de.Data != null && de.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None; };
+        licAfterHtml.DragDrop += delegate (object so, DragEventArgs de) { try { string[] f = de.Data.GetData(DataFormats.FileDrop) as string[]; if (f != null && f.Length > 0) licAfterHtml.Text = f[0]; } catch { } };
+        licAfterHtml.Click += delegate { using (OpenFileDialog ofd = new OpenFileDialog()) { ofd.Filter = "HTML|*.html;*.htm"; if (ofd.ShowDialog() == DialogResult.OK) licAfterHtml.Text = ofd.FileName; } };
+        licCard.Controls.Add(licAfterHtml);
+        licCard.Controls.Add(licEnable);
+        licHost.Controls.Add(licCard);
+
+        setCard = new CardPanel();
+        setCard.Controls.Add(MakeLabel("شكل الملف النهائي", 10f, FontStyle.Bold, Theme.Text, new Point(14, 10)));
+        licOutKind = new SkinCombo(); licOutKind.Items.AddRange(new object[] { "EXE واحد", "ملف Setup (للعملاء)", "الاتنين" }); licOutKind.SelectedIndex = 0; licOutKind.RightToLeft = RightToLeft.Yes; licOutKind.SelectedIndexChanged += delegate { LayoutLic(); }; setCard.Controls.Add(licOutKind);
+        licNameLabel = MakeLabel("اسم البرنامج في التثبيت", 9f, FontStyle.Bold, Theme.Muted, new Point(14, 0)); setCard.Controls.Add(licNameLabel);
+        licSetupName = new TextBox(); licSetupName.RightToLeft = RightToLeft.Yes; licSetupName.BackColor = Theme.Field; licSetupName.ForeColor = Theme.Text; licSetupName.BorderStyle = BorderStyle.FixedSingle; setCard.Controls.Add(licSetupName);
+        licDesk = new SkinCheck(); licDesk.Text = "اختصار على سطح المكتب"; licDesk.Checked = true;
+        licMenu = new SkinCheck(); licMenu.Text = "اختصار في قائمة ابدأ"; licMenu.Checked = true;
+        licUninst = new SkinCheck(); licUninst.Text = "برنامج إزالة (Uninstall) - بيسأل عن البيانات"; licUninst.Checked = true;
+        foreach (CheckBox cb in new[] { licDesk, licMenu, licUninst }) { cb.ForeColor = Theme.Text; cb.RightToLeft = RightToLeft.Yes; setCard.Controls.Add(cb); }
+        licHost.Controls.Add(setCard);
+        LayoutLic();
+
+        // ----- page: build -----
+        AddHeader(pageBuild, "إنشاء البرنامج", "راجع اختياراتك، وبعدين اضغط زر الإنشاء واختار مكان حفظ ملف الـ EXE.", "الخطوة 7");
+
+        CardPanel sumCard = new CardPanel();
+        sumCard.SetBounds(0, 66, 708, 346);
+        sumCard.Controls.Add(MakeLabel("ملخص الإعدادات", 10f, FontStyle.Bold, Theme.Text, new Point(14, 12)));
+        sumSite = MakeLabel("", 9f, FontStyle.Regular, Theme.Text, new Point(14, 44));
+        sumCredit = MakeLabel("", 9f, FontStyle.Regular, Theme.Text, new Point(14, 78));
+        sumPhone = MakeLabel("", 9f, FontStyle.Regular, Theme.Text, new Point(14, 112));
+        sumLogo = MakeLabel("", 9f, FontStyle.Regular, Theme.Text, new Point(14, 146));
+        sumSplash = MakeLabel("", 9f, FontStyle.Regular, Theme.Text, new Point(14, 180));
+        sumSecs = MakeLabel("", 9f, FontStyle.Regular, Theme.Text, new Point(14, 214));
+        sumEngine = MakeLabel("", 9f, FontStyle.Regular, Theme.Text, new Point(14, 248));
+        sumCard.Controls.Add(sumEngine);
+        sumCard.Controls.Add(sumSite);
+        sumCard.Controls.Add(sumCredit);
+        sumCard.Controls.Add(sumPhone);
+        sumCard.Controls.Add(sumLogo);
+        sumCard.Controls.Add(sumSplash);
+        sumCard.Controls.Add(sumSecs);
+        sumCard.Controls.Add(MakeLabel("رقم الإصدار (بيظهر في خصائص الملف > تفاصيل)", 9f, FontStyle.Bold, Theme.Muted, new Point(14, 282)));
+        versionBox = new TextBox();
+        versionBox.Location = new Point(544, 306);
+        versionBox.Width = 150;
+        versionBox.RightToLeft = RightToLeft.No;
+        versionBox.Font = new Font("Consolas", 10f);
+        versionBox.BorderStyle = BorderStyle.FixedSingle;
+        versionBox.BackColor = Theme.Field;
+        versionBox.ForeColor = Theme.Text;
+        versionBox.Text = "1.0.0";
+        versionBox.AllowDrop = true;
+        versionBox.DragEnter += delegate (object so, DragEventArgs de) { de.Effect = de.Data != null && de.Data.GetDataPresent(DataFormats.Text) ? DragDropEffects.Copy : DragDropEffects.None; };
+        versionBox.DragDrop += delegate (object so, DragEventArgs de) { try { string t = ((string)de.Data.GetData(DataFormats.Text) ?? "").Trim(); if (t.Length > 0 && t.Length < 24) versionBox.Text = t; } catch { } };
+        versionHint = MakeLabel("مثال: 1.0.0 أو 2.3.1 (من 1 لـ 4 أرقام بينهم نقط)", 8.25f, FontStyle.Regular, Theme.Hint, new Point(180, 310));
+        sumCard.Controls.Add(versionBox);
+        sumCard.Controls.Add(versionHint);
+        versionBox.TextChanged += delegate
+        {
+            bool ok = BuildCore.IsValidVersion(versionBox.Text);
+            versionBox.ForeColor = ok ? Theme.Text : Color.FromArgb(255, 106, 90);
+            versionHint.Text = ok ? "مثال: 1.0.0 أو 2.3.1 (من 1 لـ 4 أرقام بينهم نقط)" : "رقم الإصدار غلط: أرقام بينها نقط بس (كل رقم لحد 65535).";
+            if (ok) BuildCore.AppVersion = versionBox.Text.Trim();
+        };
+        embedBrowser = new SkinCheck(); embedBrowser.Text = "ضمّن متصفح جوه البرنامج (لويندوز 7 وأجهزة من غير متصفح) - بيزوّد حوالي 85 ميجا";
+        embedBrowser.ForeColor = Theme.Text; embedBrowser.RightToLeft = RightToLeft.Yes; embedBrowser.SetBounds(200, 322, 500, 22); embedBrowser.Checked = false;
+        sumCard.Controls.Add(embedBrowser);
+        pageBuild.Controls.Add(sumCard);
+
+        CardPanel buildCard = new CardPanel();
+        buildCard.SetBounds(0, 426, 708, 160);
+        buildCard.Paint += delegate(object s, PaintEventArgs e)
+        {
+            try
+            {
+                // soft blue glow behind the button
+                for (int i = 3; i >= 1; i--)
+                {
+                    Rectangle g = new Rectangle(10 - i * 3, 10 - i * 2, 688 + i * 6, 60 + i * 4);
+                    using (Pen p = new Pen(Color.FromArgb(9 * i, Theme.Blue), 3))
+                    using (GraphicsPath path = ImageLoader.RoundedRect(g, 14))
+                        e.Graphics.DrawPath(p, path);
+                }
+            }
+            catch { }
+        };
+        buildButton = new Button();
+        buildButton.Text = "إنشاء البرنامج";
+        buildButton.SetBounds(172, 16, 270, 48);
+        buildButton.Font = Theme.F(12f, FontStyle.Bold);
+        buildButton.FlatStyle = FlatStyle.Flat;
+        buildButton.FlatAppearance.BorderSize = 0;
+        buildButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(70, 178, 255);
+        buildButton.BackColor = Theme.Blue;
+        buildButton.ForeColor = Theme.OnBlue;
+        buildButton.Cursor = Cursors.Hand;
+        buildButton.Click += BuildExe;
+        Button clearIconsButton = new Button();
+        clearIconsButton.Text = "امسح كاش الأيقونات";
+        clearIconsButton.SetBounds(16, 16, 148, 48);
+        clearIconsButton.Font = Theme.F(9f, FontStyle.Bold);
+        clearIconsButton.FlatStyle = FlatStyle.Flat;
+        clearIconsButton.FlatAppearance.BorderSize = 1;
+        clearIconsButton.FlatAppearance.BorderColor = Theme.Orange;
+        clearIconsButton.BackColor = Color.FromArgb(9, 26, 47);
+        clearIconsButton.ForeColor = Theme.Orange;
+        clearIconsButton.Cursor = Cursors.Hand;
+        clearIconsButton.Click += delegate
+        {
+            if (MessageBox.Show("ده هيقفل Explorer ويفتحه تاني (شريط المهام هيختفي ثواني) ويمسح كاش الأيقونات. أكمّل؟", "شبّاك",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+            Status(IconRefresh.ClearCache(), true);
+        };
+        buildCard.Controls.Add(clearIconsButton);
+        Button androidButton = new Button();
+        androidButton.Text = "تصدير APK / AAB";
+        androidButton.SetBounds(450, 16, 226, 48);
+        androidButton.Font = Theme.F(11f, FontStyle.Bold);
+        androidButton.FlatStyle = FlatStyle.Flat; androidButton.FlatAppearance.BorderSize = 1; androidButton.FlatAppearance.BorderColor = Theme.Green;
+        androidButton.BackColor = Color.FromArgb(9, 26, 47); androidButton.ForeColor = Theme.Green; androidButton.Cursor = Cursors.Hand;
+        androidButton.Click += delegate { OpenAndroid(); };
+        buildCard.Controls.Add(androidButton);
+        progBar = new ProgBar(); progBar.SetBounds(16, 76, 660, 22); buildCard.Controls.Add(progBar);
+        statusLabel = MakeLabel("كل حاجة جاهزة - البرنامج هيتعمل كملف EXE واحد في المكان اللي هتختاره.", 9f, FontStyle.Regular, Theme.Green, new Point(16, 106));
+        statusLabel.AutoSize = false;
+        statusLabel.Size = new Size(660, 40);
+        statusLabel.TextAlign = ContentAlignment.MiddleCenter;
+        buildCard.Controls.Add(buildButton);
+        buildCard.Controls.Add(statusLabel);
+        pageBuild.Controls.Add(buildCard);
+
+        AddFoot(pageBuild, "بيشتغل على ويندوز 7/10/11 من غير برامج إضافية، وبيفتح الموقع في نافذة لوحده.", 596);
+
+        content.Controls.Add(pageType);
+        content.Controls.Add(pageEngine);
+        content.Controls.Add(pageBuild);
+        content.Controls.Add(pageLic);
+        content.Controls.Add(pageSplash);
+        content.Controls.Add(pageLogo);
+        content.Controls.Add(pageSite);
+
+        Controls.Add(content);
+        Controls.Add(sidebar);
+
+        wizBar = new Panel(); wizBar.Dock = DockStyle.Bottom; wizBar.Height = 64; wizBar.BackColor = Theme.Sidebar; wizBar.RightToLeft = RightToLeft.Yes;
+        wizNext = new Button(); wizNext.Text = "التالي"; wizBack = new Button(); wizBack.Text = "رجوع";
+        foreach (Button wb in new Button[] { wizNext, wizBack }) { wb.Size = new Size(150, 42); wb.FlatStyle = FlatStyle.Flat; wb.Font = Theme.F(11f, FontStyle.Bold); wb.Cursor = Cursors.Hand; wb.FlatAppearance.BorderSize = 1; wb.FlatAppearance.BorderColor = Theme.CardBorder; wb.BackColor = Theme.Card; wb.ForeColor = Theme.Text; wb.RightToLeft = RightToLeft.Yes; wizBar.Controls.Add(wb); }
+        wizNext.BackColor = Theme.Blue; wizNext.ForeColor = Theme.OnBlue; wizNext.FlatAppearance.BorderSize = 0;
+        wizHint = new Label(); wizHint.AutoSize = false; wizHint.Size = new Size(420, 42); wizHint.TextAlign = ContentAlignment.MiddleCenter; wizHint.ForeColor = Theme.Red; wizHint.Font = Theme.F(9f, FontStyle.Regular); wizHint.BackColor = Color.Transparent; wizHint.RightToLeft = RightToLeft.Yes; wizBar.Controls.Add(wizHint);
+        wizBar.Resize += delegate { LayoutWizBar(); };
+        wizNext.Click += delegate { WizGo(1); }; wizBack.Click += delegate { WizGo(-1); };
+        Controls.Add(wizBar);
+
+        // Placeholders are separate grey labels, never the field text, so a sample
+        // path can never end up in a build.
+        WirePlaceholders(this); try { SkinKit.Apply(this); } catch { }
+
+        // Two independent drop paths (OLE + WM_DROPFILES) on every control.
+        EnableDrop(this);
+        InstallNativeDrop(this);
+
+        // Maximised window, fixed-width content kept centred.
+        foreach (Panel p in AllPages()) CaptureBase(p);
+        Resize += delegate { LayoutPages(); };
+        LayoutPages();
+
+        AcceptButton = buildButton;
+        phoneBox.TextChanged += delegate { RefreshPreview(); RefreshSummary(); RefreshFooter(); RefreshNav(); };
+        creditBox.TextChanged += delegate { RefreshPreview(); RefreshSummary(); RefreshFooter(); RefreshNav(); };
+        urlBox.TextChanged += delegate { RefreshNav(); };
+        secondsBox.ValueChanged += delegate { RefreshPreview(); };
+        SetMode(LogoMode.BuiltIn);
+        SetSplashMode(SplashMode.Logo);
+        SetPhp("8.2.36");
+        if (Program.Demo)
+        {
+            urlBox.Text = "mystore.com";
+            folderBox.Text = "C:\\xampp\\htdocs\\mystore";
+            sqlBox.Text = "C:\\backup\\mystore.sql";
+        }
+        SetAppKind((AppKind)Program.StartKind);
+        RefreshFooter();
+        ShowSection(Program.StartSection);
+    }
+
+    private void LoadWindowIcon()
+    {
+        try
+        {
+            Assembly asm = Assembly.GetExecutingAssembly();
+            using (Stream s = asm.GetManifestResourceStream("shubbak.ico"))
+            {
+                if (s == null) return;
+                Icon tmp = new Icon(s);
+                Icon = (Icon)tmp.Clone();
+                tmp.Dispose();
+            }
+        }
+        catch { }
+    }
+
+
+    // Wizard order: type, site, engine (PHP only), logo, splash, subscription, build.
+    private int[] StepOrder() { return appKind == AppKind.Php ? new int[] { 0, 1, 2, 3, 4, 6, 5 } : new int[] { 0, 1, 3, 4, 6, 5 }; }
+
+    private void LayoutWizBar()
+    {
+        try
+        {
+            int w = wizBar.ClientSize.Width - 212; // sidebar is on the right
+            int cx = Math.Max(0, w / 2);
+            wizNext.Location = new Point(Math.Max(10, cx - 400), 11);
+            wizBack.Location = new Point(Math.Max(10, cx + 250), 11);
+            wizHint.Location = new Point(Math.Max(10, cx - 210), 11);
+        }
+        catch { }
+    }
+
+    private void WizGo(int dir)
+    {
+        try
+        {
+            int[] ord = StepOrder();
+            int pos = Array.IndexOf(ord, curStep);
+            if (pos < 0) pos = 0;
+            wizHint.Text = "";
+            if (dir > 0)
+            {
+                if (curStep == 1)
+                {
+                    if (appKind == AppKind.Link && urlBox.Text.Trim().Length == 0) { wizHint.Text = "اكتب رابط الموقع الأول."; return; }
+                    if (appKind != AppKind.Link && (folderBox.Text.Trim().Length == 0 || !Directory.Exists(folderBox.Text.Trim()))) { wizHint.Text = "اختار مجلد الموقع الأول."; return; }
+                }
+                if (curStep == 3 && currentLogo == null) { wizHint.Text = "اختار صورة اللوجو الأول."; return; }
+                if (curStep == 4 && creditBox.Text.Trim().Length == 0) { wizHint.Text = "اكتب الاسم اللي يظهر في شاشة البداية."; return; }
+            }
+            int np = Math.Max(0, Math.Min(ord.Length - 1, pos + dir));
+            ShowSection(ord[np]);
+        }
+        catch { }
+    }
+
+    private void UpdateWizBar()
+    {
+        try
+        {
+            int[] ord = StepOrder();
+            int pos = Array.IndexOf(ord, curStep);
+            wizBack.Visible = pos > 0;
+            wizNext.Visible = pos >= 0 && pos < ord.Length - 1;
+            wizNext.Text = pos == ord.Length - 2 ? "التالي: الإنشاء" : "التالي";
+            LayoutWizBar();
+        }
+        catch { }
+    }
+
+    private void ShowSection(int idx)
+    {
+        try
+        {
+            if (idx == 2 && appKind != AppKind.Php) idx = 1;
+            curStep = idx;
+            pageType.Visible = idx == 0;
+            pageSite.Visible = idx == 1;
+            pageEngine.Visible = idx == 2;
+            pageLogo.Visible = idx == 3;
+            pageSplash.Visible = idx == 4;
+            pageBuild.Visible = idx == 5;
+            pageLic.Visible = idx == 6;
+            navLic.ActiveItem = idx == 6;
+            navType.ActiveItem = idx == 0;
+            navSite.ActiveItem = idx == 1;
+            navEngine.ActiveItem = idx == 2;
+            navLogo.ActiveItem = idx == 3;
+            navSplash.ActiveItem = idx == 4;
+            navBuild.ActiveItem = idx == 5;
+            RefreshNav(); UpdateWizBar();
+            if (idx == 5) RefreshSummary();
+        }
+        catch { }
+    }
+
+    private void RefreshNav()
+    {
+        try
+        {
+            navType.Done = true;
+            navSite.Done = appKind == AppKind.Link ? urlBox.Text.Trim().Length > 0 : folderBox.Text.Trim().Length > 0;
+            navEngine.Done = appKind == AppKind.Php;
+            navEngine.Enabled = appKind == AppKind.Php;
+            navLogo.Done = currentLogo != null;
+            navSplash.Done = creditBox.Text.Trim().Length > 0;
+            navBuild.Done = false;
+            navLic.Done = curStep == 5 || licEnable != null && licEnable.Checked;
+        }
+        catch { }
+    }
+
+    private void SetAppKind(AppKind k)
+    {
+        try
+        {
+            appKind = k;
+            typeLinkCard.Selected = k == AppKind.Link;
+            typeStaticCard.Selected = k == AppKind.Static;
+            typePhpCard.Selected = k == AppKind.Php;
+            siteCard.Visible = k == AppKind.Link;
+            projCard.Visible = k != AppKind.Link;
+            dbPanel.Visible = k == AppKind.Php;
+            RefreshNav();
+            RefreshSummary();
+        }
+        catch { }
+    }
+
+    private void SetPhp(string v)
+    {
+        phpVersion = v;
+        php83Card.Selected = v.StartsWith("8.3");
+        php82Card.Selected = v.StartsWith("8.2");
+        php81Card.Selected = v.StartsWith("8.1");
+        php74Card.Selected = v.StartsWith("7.4");
+        Runtimes.Win7 = v.StartsWith("7.");
+        try { if (embedBrowser != null && v.StartsWith("7.")) embedBrowser.Checked = true; } catch { }
+    }
+
+    // ---- drag and drop: drop folders/files on the window or on a field ----
+    private static readonly string[] ImgExt = { ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".ico", ".tif", ".tiff" };
+
+    private void EnableDrop(Control c)
+    {
+        try
+        {
+            c.AllowDrop = true;
+            c.DragEnter += OnDragEnterPath;
+            c.DragOver += OnDragEnterPath;
+            c.DragLeave += OnDragLeavePath;
+            c.DragDrop += OnDropPath;
+            foreach (Control ch in c.Controls) EnableDrop(ch);
+        }
+        catch { }
+    }
+
+    private void OnDragEnterPath(object sender, DragEventArgs e)
+    {
+        try
+        {
+            bool ok = e.Data != null && e.Data.GetDataPresent(DataFormats.FileDrop);
+            e.Effect = ok ? DragDropEffects.Copy : DragDropEffects.None;
+            if (ok) SetDropHot(true);
+        }
+        catch { }
+    }
+
+    private void OnDragLeavePath(object sender, EventArgs e)
+    {
+        SetDropHot(false);
+    }
+
+    // The page paints a big dashed frame and the drop zones light up, so a drag
+    // over the window never looks like nothing is happening.
+    private void SetDropHot(bool hot)
+    {
+        try
+        {
+            if (dropHot == hot) return;
+            dropHot = hot;
+            content.DropHint = hot;
+            content.DropHintText = pageEngine.Visible
+                ? "أفلت مجلد PHP أو MariaDB هنا"
+                : (pageSite.Visible ? "أفلت مجلد الموقع أو ملف .sql هنا" : "أفلت الملف أو المجلد هنا");
+            content.Invalidate();
+            if (engZone != null) engZone.Hot = hot;
+            if (dbZone != null) dbZone.Hot = hot;
+        }
+        catch { }
+    }
+
+    // The WM_DROPFILES fallback: a window message filter plus a per-control hook,
+    // which is what gets a drop through when the program runs elevated (UIPI).
+    private readonly System.Collections.Generic.List<DropSink> dropSinks =
+        new System.Collections.Generic.List<DropSink>();
+
+    private void InstallNativeDrop(Control root)
+    {
+        try
+        {
+            DropSink sink = new DropSink(root, RouteDrop);
+            dropSinks.Add(sink);      // keep it alive, otherwise the GC unhooks it
+            sink.Attach();
+            System.Collections.Generic.List<Control> kids = new System.Collections.Generic.List<Control>();
+            foreach (Control c in root.Controls) kids.Add(c);
+            foreach (Control c in kids)
+            {
+                if (c is TextBox || c is Panel) InstallNativeDrop(c);
+            }
+        }
+        catch { }
+    }
+
+    private void WirePlaceholders(Control root)
+    {
+        try
+        {
+            System.Collections.Generic.List<Control> kids = new System.Collections.Generic.List<Control>();
+            foreach (Control c in root.Controls) kids.Add(c);
+            foreach (Control c in kids)
+            {
+                TextBox tb = c as TextBox;
+                if (tb != null && tb.Tag is string) Placeholder.Attach(tb, (string)tb.Tag);
+                else WirePlaceholders(c);
+            }
+        }
+        catch { }
+    }
+
+    private static bool HasFile(string dir, string rel) { try { return File.Exists(Path.Combine(dir, rel)); } catch { return false; } }
+
+    private void OnDropPath(object sender, DragEventArgs e)
+    {
+        try
+        {
+            string[] paths = e.Data != null && e.Data.GetDataPresent(DataFormats.FileDrop)
+                ? e.Data.GetData(DataFormats.FileDrop) as string[] : null;
+            RouteDrop(sender as Control, paths);
+        }
+        catch (Exception ex) { Status("مقدرتش أقرا اللي اتسحب: " + ex.Message, false); }
+        finally { SetDropHot(false); }
+    }
+
+    // Every drop ends up here, whichever way Windows delivered it.
+    private void RouteDrop(Control target, string[] paths)
+    {
+        try
+        {
+            if (paths == null || paths.Length == 0) return;
+            SetDropHot(false);
+            string p = paths[0];
+            DropKit.Log("drop on " + (target == null ? "(window)" : target.GetType().Name) + " -> " + p);
+            bool isDir = Directory.Exists(p);
+            string ext = isDir ? "" : Path.GetExtension(p).ToLowerInvariant();
+            bool isImg = Array.IndexOf(ImgExt, ext) >= 0;
+
+            // 1) the exact field the pointer was over
+            if (target == phpDirBox)
+            {
+                string php = Runtimes.FindPhpDir(p);
+                if (php != null) { phpDirBox.Text = php; Status("تم: مجلد PHP.", true); }
+                else Status("المجلد ده مفيهوش php.exe (ومفيش جواه مجلد php).", false);
+                RefreshNav(); return;
+            }
+            if (target == mariaDirBox)
+            {
+                string maria = Runtimes.FindMariaDir(p);
+                if (maria != null) { mariaDirBox.Text = maria; Status("تم: مجلد MariaDB.", true); }
+                else Status("المجلد ده مفيهوش bin\\mysqld.exe (ومفيش جواه مجلد mysql).", false);
+                RefreshNav(); return;
+            }
+            if (target == folderBox)
+            {
+                if (isDir) { folderBox.Text = p; Status("تم: مجلد الموقع.", true); AutoDetectFolder(); }
+                else Status("اسحب مجلد الموقع نفسه، مش ملف.", false);
+                return;
+            }
+            if (target == sqlBox)
+            {
+                if (ext == ".sql") { sqlBox.Text = p; Status("تم: ملف SQL " + System.IO.Path.GetFileName(p) + " (" + SiteScan.FmtSize(new FileInfo(p).Length) + ").", true); }
+                else Status("ده مش ملف .sql.", false);
+                return;
+            }
+
+            if (pageLic.Visible)
+            {
+                if (!isDir && (ext == ".html" || ext == ".htm"))
+                {
+                    licEnable.Checked = true; licAfterKind.SelectedIndex = 1; licAfterHtml.Text = p; LayoutLic();
+                    Status("تم: صفحة HTML بتاعة انتهاء الاشتراك.", true);
+                }
+                else Status("الصفحة دي بتقبل ملف HTML واحد (لصفحة انتهاء الاشتراك).", false);
+                RefreshNav(); return;
+            }
+            if (pageLogo.Visible)
+            {
+                if (isImg) LoadLogoFile(p); else Status("الصفحة دي بتقبل صورة بس.", false);
+            }
+            else if (pageSplash.Visible)
+            {
+                if (isImg && splashMode == SplashMode.Image) { pendingSplashPath = p; PickSplashImage(null, EventArgs.Empty); }
+                else Status("اختار \"صورة\" كشاشة بداية الأول وبعدين اسحب الصورة.", false);
+            }
+            else if (pageEngine.Visible)
+            {
+                if (!isDir) { Status("اسحب مجلد PHP أو مجلد MariaDB (مش ملف).", false); return; }
+                if (HasFile(p, "php.exe")) { phpDirBox.Text = p; Status("تم: مجلد PHP.", true); }
+                else if (HasFile(p, "bin\\mysqld.exe") || HasFile(p, "bin\\mariadbd.exe")) { mariaDirBox.Text = p; Status("تم: مجلد MariaDB.", true); }
+                else if (HasFile(p, "php\\php.exe")) { phpDirBox.Text = Path.Combine(p, "php"); Status("تم: مجلد PHP.", true); }
+                else if (HasFile(p, "mysql\\bin\\mysqld.exe") || HasFile(p, "mysql\\bin\\mariadbd.exe")) { mariaDirBox.Text = Path.Combine(p, "mysql"); Status("تم: مجلد MariaDB.", true); }
+                else Status("المجلد ده مفيهوش php.exe ولا bin\\mysqld.exe.", false);
+            }
+            else if (pageSite.Visible && appKind != AppKind.Link)
+            {
+                if (isDir) { folderBox.Text = p; Status("تم: مجلد الموقع.", true); AutoDetectFolder(); }
+                else if (ext == ".sql" && appKind == AppKind.Php) { sqlBox.Text = p; Status("تم: ملف SQL " + System.IO.Path.GetFileName(p) + " (" + SiteScan.FmtSize(new FileInfo(p).Length) + ").", true); }
+                else Status("اسحب مجلد الموقع، أو ملف .sql.", false);
+            }
+            RefreshNav();
+        }
+        catch (Exception ex) { Status("مقدرتش أقرا اللي اتسحب: " + ex.Message, false); }
+    }
+
+    private void PickFolder(TextBox target, string title)
+    {
+        try
+        {
+            string start = target.Text.Trim();
+            if (start.Length > 0 && !Directory.Exists(start)) start = null;
+            string picked = FolderPicker.Pick(this, title, start);
+            if (picked == null) return;
+            target.Text = picked;
+            RefreshNav();
+            if (target == folderBox) AutoDetectFolder();
+        }
+        catch (Exception ex) { Status("مقدرتش أفتح الاختيار: " + ex.Message, false); }
+    }
+
+    // Works out, by itself, what kind of project the folder holds, which config file
+    // has the database settings, and whether there is an SQL dump to import.
+    private void AutoDetectFolder()
+    {
+        try
+        {
+            string folder = folderBox.Text.Trim();
+            if (folder.Length == 0 || !Directory.Exists(folder)) return;
+            SiteScan scan = SiteScanner.Scan(folder);
+            lastScan = scan;
+            lastScanFolder = folder;
+            DropKit.Log("auto-detect " + folder + " -> php=" + scan.IsPhp + " db=" + scan.DbName +
+                " user=" + scan.DbUser + " sql=" + scan.SqlRel + " config=" + scan.ConfigRel);
+
+            if (scan.IsPhp && appKind != AppKind.Php) SetAppKind(AppKind.Php);
+            else if (!scan.IsPhp && appKind == AppKind.Link) SetAppKind(AppKind.Static);
+
+            if (appKind == AppKind.Php && scan.HasDb)
+            {
+                if (scan.DbName.Length > 0) dbNameBox.Text = scan.DbName;
+                if (scan.DbUser.Length > 0) dbUserBox.Text = scan.DbUser;
+                dbPassBox.Text = scan.DbPass ?? "";
+            }
+            if (appKind == AppKind.Php && scan.SqlRel.Length > 0 && sqlBox.Text.Trim().Length == 0)
+                sqlBox.Text = Path.Combine(folder, scan.SqlRel.Replace('/', Path.DirectorySeparatorChar));
+
+            autoLabel.Text = "اكتشاف تلقائي: " + scan.Summary();
+            autoLabel.ForeColor = scan.HasDb || scan.IsPhp ? Theme.Green : Theme.Muted;
+            Status("اكتشاف تلقائي: " + scan.Summary(), true);
+            RefreshNav();
+            RefreshSummary();
+        }
+        catch (Exception ex) { DropKit.Log("auto-detect failed: " + ex.Message); }
+    }
+
+    private Panel[] AllPages()
+    {
+        return new Panel[] { pageType, pageSite, pageEngine, pageLogo, pageSplash, pageBuild };
+    }
+
+    private void CaptureBase(Panel page)
+    {
+        try
+        {
+            foreach (Control c in page.Controls)
+                if (!baseBounds.ContainsKey(c)) baseBounds.Add(c, c.Bounds);
+        }
+        catch { }
+    }
+
+    // Keeps the 708px design width centred in a maximised window instead of pinned
+    // to one edge with a big empty area beside it.
+    private void LayoutPages()
+    {
+        try
+        {
+            foreach (Panel page in AllPages())
+            {
+                if (page == null) continue;
+                int w = page.ClientSize.Width, h = page.ClientSize.Height;
+                // One fixed vertical offset for every page, so the layout does not jump
+                // when you change section in a maximised window.
+                int dx = (w - (PageWidth + 60)) / 2;
+                int dy = Math.Max(0, (h - 660) / 2);
+                foreach (Control c in page.Controls)
+                {
+                    Rectangle b;
+                    if (!baseBounds.TryGetValue(c, out b)) continue;
+                    c.Bounds = new Rectangle(b.X + dx, b.Y + dy, b.Width, b.Height);
+                }
+            }
+        }
+        catch { }
+    }
+
+    private void PickSql()
+    {
+        try
+        {
+            using (OpenFileDialog d = new OpenFileDialog())
+            {
+                d.Filter = "ملف SQL|*.sql|كل الملفات|*.*";
+                if (d.ShowDialog(this) == DialogResult.OK) { sqlBox.Text = d.FileName; Status("تم: ملف SQL.", true); }
+            }
+        }
+        catch (Exception ex) { Status("مقدرتش أفتح الاختيار: " + ex.Message, false); }
+    }
+
+    private void RefreshFooter()
+    {
+        try
+        {
+            string credit = creditBox.Text.Trim();
+            string phone = phoneBox.Text.Trim();
+            sideCredit.Set(credit.Length > 0 ? credit : DefaultCredit, phone);
+        }
+        catch { }
+    }
+
+    private void RefreshPreview()
+    {
+        try
+        {
+            Image shown = editedLogo ?? currentLogo;
+            string m = splashMode == SplashMode.Image ? "imag" : (splashMode == SplashMode.Site ? "site" : "logo");
+            splashPreview.SetState(shown, splashThumb, m, phoneBox.Text.Trim(), creditBox.Text.Trim());
+        }
+        catch { }
+    }
+
+    private void RefreshSummary()
+    {
+        try
+        {
+            string url = appKind == AppKind.Link ? urlBox.Text.Trim() : folderBox.Text.Trim();
+            string what = appKind == AppKind.Link ? "الموقع" : "المجلد";
+            sumSite.Text = what + ":  " + (url.Length > 0 ? url : "(لسه مكتبتوش)");
+            sumSite.ForeColor = url.Length > 0 ? Theme.Text : Theme.Red;
+            if (appKind == AppKind.Php)
+                sumEngine.Text = "المحرك:  PHP " + phpVersion + " + MariaDB" + (sqlBox.Text.Trim().Length > 0 ? " + ملف SQL" : "") + "  (قاعدة: " + dbNameBox.Text.Trim() + ")";
+            else if (appKind == AppKind.Static) sumEngine.Text = "المحرك:  سيرفر محلي صغير (HTML / CSS / JS)";
+            else sumEngine.Text = "المحرك:  مفيش (رابط مباشر)";
+            string cr = creditBox.Text.Trim();
+            sumCredit.Text = "الاسم في شاشة البداية:  " + (cr.Length > 0 ? cr : "(فاضي)");
+            sumCredit.ForeColor = cr.Length > 0 ? Theme.Text : Theme.Red;
+            string ph = phoneBox.Text.Trim();
+            sumPhone.Text = "رقم التليفون:  " + (ph.Length > 0 ? ph : "(فاضي - مش هيظهر)");
+            string logoText;
+            if (mode == LogoMode.BuiltIn) logoText = "لوجو شبّاك الجاهز";
+            else if (currentLogo == null) logoText = "(لسه مختارتوش)";
+            else logoText = (logoPath != null ? Path.GetFileName(logoPath) : "صورة من لينك") + (editedLogo != null ? " - اتعدلت" : "");
+            sumLogo.Text = "اللوجو:  " + logoText;
+            sumLogo.ForeColor = (mode != LogoMode.BuiltIn && currentLogo == null) ? Theme.Red : Theme.Text;
+            string splashText = splashMode == SplashMode.Image ? "صورة من جهازي" + (splashImageBytes != null ? "" : " (لسه مختارتوش)") :
+                (splashMode == SplashMode.Site ? "موقع يفتح الأول" : "شعار + كريديت");
+            sumSplash.Text = "شاشة البداية:  " + splashText;
+            sumSecs.Text = "مدة الظهور:  " + ((int)secondsBox.Value) + " ثواني";
+        }
+        catch { }
+    }
+
+    private void SetMode(LogoMode newMode)
+    {
+        try
+        {
+            mode = newMode;
+            builtInCard.Selected = newMode == LogoMode.BuiltIn;
+            fileCard.Selected = newMode == LogoMode.File;
+            linkCard.Selected = newMode == LogoMode.Link;
+            fileChip.Visible = newMode == LogoMode.File;
+            linkRow.Visible = newMode == LogoMode.Link;
+            builtInHint.Visible = newMode == LogoMode.BuiltIn;
+
+            if (newMode == LogoMode.BuiltIn)
+            {
+                ClearLogoState();
+                Bitmap builtIn = ImageLoader.DefaultLogo(512);
+                currentLogo = builtIn;
+                editLogoButton.Enabled = false;
+                fileNameLabel.Text = "هيستخدم لوجو شبّاك الجاهز";
+                fileDimsLabel.Text = "";
+            }
+            else
+            {
+                editLogoButton.Enabled = currentLogo != null;
+                if (currentLogo == null)
+                {
+                    fileNameLabel.Text = "مفيش صورة مختارة";
+                    fileDimsLabel.Text = newMode == LogoMode.File ? "اختار صورة اللوجو من جهازك" : "";
+                }
+            }
+            RefreshPreview();
+            RefreshNav();
+        }
+        catch { }
+    }
+
+    private void ClearLogoState()
+    {
+        if (editedLogo != null) { try { editedLogo.Dispose(); } catch { } editedLogo = null; }
+        if (currentLogo != null) { try { currentLogo.Dispose(); } catch { } currentLogo = null; }
+        rawIcoBytes = null;
+        logoPath = null;
+        try { fileThumb.Image = null; } catch { }
+    }
+
+    private void ShowThumb(Image img)
+    {
+        try
+        {
+            Image old = fileThumb.Image;
+            fileThumb.Image = null;
+            if (old != null) { try { old.Dispose(); } catch { } }
+            if (img != null) fileThumb.Image = new Bitmap(img);
+        }
+        catch { fileThumb.Image = null; }
+    }
+
+    private void PickLogo(object sender, EventArgs e)
+    {
+        try
+        {
+            using (OpenFileDialog ofd = new OpenFileDialog())
+            {
+                ofd.Title = "اختار صورة اللوجو";
+                ofd.Filter = "الصور|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.ico;*.tif;*.tiff|كل الملفات|*.*";
+                if (ofd.ShowDialog() != DialogResult.OK) return;
+                LoadLogoFile(ofd.FileName);
+            }
+        }
+        catch (Exception ex) { Status("حصلت مشكلة في اختيار الصورة: " + ex.Message, false); }
+    }
+
+    private void LoadLogoFile(string path)
+    {
+        try
+        {
+            Bitmap loaded = ImageLoader.FromFile(path);
+            ClearLogoState();
+            currentLogo = loaded;
+            logoPath = path;
+            rawIcoBytes = ImageLoader.IsIco(path) ? File.ReadAllBytes(path) : null;
+            ShowThumb(loaded);
+            editLogoButton.Enabled = true;
+            fileNameLabel.ForeColor = Theme.Text;
+            fileNameLabel.Text = Path.GetFileName(path);
+            fileDimsLabel.Text = loaded.Width + "×" + loaded.Height + " بكسل";
+            RefreshPreview();
+            Status("تم تحميل الصورة. اضغط \"تعديل\" عشان تقصها وتظبطها.", true);
+            EditLogo(null, EventArgs.Empty);
+        }
+        catch (Exception ex)
+        {
+            ClearLogoState();
+            editLogoButton.Enabled = false;
+            fileNameLabel.Text = "الصورة دي مش راضية تتقري";
+            fileDimsLabel.Text = "";
+            Status("مقدرتش أقرا الصورة: " + ex.Message + " - جرب صورة PNG أو JPG تانية.", false);
+        }
+    }
+
+    private void FetchLogo(object sender, EventArgs e)
+    {
+        string url = logoUrlBox.Text.Trim();
+        if (url.Length == 0) { Status("اكتب لينك الصورة الأول.", false); return; }
+        if (url.Length > 2000) { Status("اللينك طويل أوي.", false); return; }
+
+        Cursor previous = Cursor;
+        Cursor = Cursors.WaitCursor;
+        fetchLogoButton.Enabled = false;
+        try
+        {
+            string finalUrl;
+            Bitmap loaded = ImageLoader.FromUrl(url, out finalUrl);
+            ClearLogoState();
+            currentLogo = loaded;
+            logoPath = null;
+            rawIcoBytes = null;
+            editLogoButton.Enabled = true;
+            fileNameLabel.ForeColor = Theme.Text;
+            fileNameLabel.Text = "صورة من لينك";
+            fileDimsLabel.Text = loaded.Width + "×" + loaded.Height + " بكسل";
+            fileChip.Visible = true;
+            ShowThumb(loaded);
+            RefreshPreview();
+            Status("تم تنزيل الصورة. تقدر تعدلها أو تبني البرنامج على طول.", true);
+        }
+        catch (Exception ex)
+        {
+            ClearLogoState();
+            editLogoButton.Enabled = false;
+            Status("مقدرتش أنزّل الصورة: " + ex.Message, false);
+        }
+        finally
+        {
+            fetchLogoButton.Enabled = true;
+            Cursor = previous;
+        }
+    }
+
+    private void EditLogo(object sender, EventArgs e)
+    {
+        if (currentLogo == null) return;
+        try
+        {
+            using (LogoEditorForm editor = new LogoEditorForm(currentLogo))
+            {
+                if (editor.ShowDialog(this) != DialogResult.OK || !editor.Accepted) return;
+                Bitmap square = editor.RenderSquare(512);
+                if (editedLogo != null) { try { editedLogo.Dispose(); } catch { } }
+                editedLogo = square;
+                ShowThumb(editedLogo);
+                fileNameLabel.Text = (logoPath != null ? Path.GetFileName(logoPath) : "لوجو اللينك") + " (اتعدل)";
+                RefreshPreview();
+            }
+        }
+        catch (Exception ex)
+        {
+            Status("حصلت مشكلة في محرر اللوجو: " + ex.Message, false);
+        }
+    }
+
+    private void SetSplashMode(SplashMode newMode)
+    {
+        try
+        {
+            splashMode = newMode;
+            splashLogoCard.Selected = newMode == SplashMode.Logo;
+            splashImageCard.Selected = newMode == SplashMode.Image;
+            splashSiteCard.Selected = newMode == SplashMode.Site;
+            splashImageRow.Visible = newMode == SplashMode.Image;
+            splashSiteRow.Visible = newMode == SplashMode.Site;
+            RefreshPreview();
+        }
+        catch { }
+    }
+
+    private string pendingSplashPath;
+
+    private void PickSplashImage(object sender, EventArgs e)
+    {
+        try
+        {
+            using (OpenFileDialog ofd = new OpenFileDialog())
+            {
+                ofd.Title = "اختار صورة شاشة البداية";
+                ofd.Filter = "الصور|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff|كل الملفات|*.*";
+                string chosenPath;
+                if (pendingSplashPath != null) { chosenPath = pendingSplashPath; pendingSplashPath = null; }
+                else { if (ofd.ShowDialog() != DialogResult.OK) return; chosenPath = ofd.FileName; }
+                using (Bitmap loaded = ImageLoader.FromFile(chosenPath))
+                {
+                    int maxW = 1600;
+                    Bitmap toStore = loaded;
+                    Bitmap resized = null;
+                    if (loaded.Width > maxW)
+                    {
+                        int h = Math.Max(1, (int)Math.Round((double)loaded.Height * maxW / loaded.Width));
+                        resized = new Bitmap(maxW, h, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                        using (Graphics g = Graphics.FromImage(resized))
+                        {
+                            g.CompositingMode = CompositingMode.SourceCopy;
+                            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                            g.DrawImage(loaded, new Rectangle(0, 0, maxW, h));
+                        }
+                        toStore = resized;
+                    }
+                    try
+                    {
+                        using (MemoryStream ms = new MemoryStream())
+                        {
+                            toStore.Save(ms, System.Drawing.Imaging.ImageFormat.Png);
+                            splashImageBytes = ms.ToArray();
+                        }
+                        splashImagePath = ofd.FileName;
+                        if (splashThumb != null) { try { splashThumb.Dispose(); } catch { } }
+                        splashThumb = new Bitmap(toStore);
+                        splashImageLabel.ForeColor = Theme.Text;
+                        splashImageLabel.Text = Path.GetFileName(ofd.FileName) + "  (" + toStore.Width + "×" + toStore.Height + ")";
+                        RefreshPreview();
+                        Status("صورة شاشة البداية اتظبطت.", true);
+                    }
+                    finally
+                    {
+                        if (resized != null) resized.Dispose();
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            splashImageBytes = null;
+            splashImagePath = null;
+            splashImageLabel.ForeColor = Theme.Hint;
+            splashImageLabel.Text = "الصورة دي مش راضية تتقري";
+            Status("مقدرتش أقرا صورة الشاشة: " + ex.Message, false);
+        }
+    }
+
+    private void OpenAndroid()
+    {
+        try
+        {
+            AndroidJob j = new AndroidJob();
+            j.Kind = appKind == AppKind.Link ? "link" : (appKind == AppKind.Static ? "static" : "php");
+            if (appKind == AppKind.Link)
+            {
+                string u = urlBox.Text.Trim(); if (u.Length == 0) { Status("اكتب رابط الموقع الأول.", false); ShowSection(0); return; }
+                if (!u.StartsWith("http", StringComparison.OrdinalIgnoreCase)) u = "https://" + u; j.Url = u;
+            }
+            else
+            {
+                string f = folderBox.Text.Trim(); if (f.Length == 0 || !Directory.Exists(f)) { Status("اختار مجلد الموقع الأول.", false); ShowSection(0); return; }
+                j.Folder = f;
+                if (appKind == AppKind.Php) { string sq = sqlBox.Text.Trim(); if (sq.Length > 0 && File.Exists(sq)) j.SqlPath = sq; string dn = dbNameBox.Text.Trim(); if (dn.Length > 0) j.DbName = dn; }
+            }
+            Image src = editedLogo ?? (Image)currentLogo;
+            if (src != null) { string ip = Path.Combine(Path.GetTempPath(), "shubbak-icon-" + Guid.NewGuid().ToString("N") + ".png"); src.Save(ip, System.Drawing.Imaging.ImageFormat.Png); j.IconPath = ip; }
+            string dname = creditBox.Text.Trim(); if (dname.Length == 0) dname = "My App";
+            string ver = versionBox.Text.Trim(); string[] vp = ver.Split('.'); ver = vp.Length >= 3 ? vp[0] + "." + vp[1] + "." + vp[2] : ver;
+            using (AndroidForm af = new AndroidForm(j, appKind == AppKind.Php, dname, ver)) af.ShowDialog(this);
+        }
+        catch (Exception ex) { Status("مشكلة في تصدير الأندرويد: " + ex.Message, false); }
+    }
+
+    private void BuildExe(object sender, EventArgs e)
+    {
+        if (!BuildCore.IsValidVersion(versionBox.Text)) { Status("رقم الإصدار غلط. اكتبه زي 1.0.0", false); ShowSection(5); versionBox.Focus(); return; }
+        BuildCore.AppVersion = versionBox.Text.Trim();
+        if (appKind != AppKind.Link) { BuildBundle(); return; }
+        try
+        {
+            string url = urlBox.Text.Trim();
+            if (url.Length == 0) { Status("اكتب رابط الموقع الأول.", false); ShowSection(0); return; }
+            if (!url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
+                !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                url = "https://" + url;
+            }
+            Uri uri;
+            if (!Uri.TryCreate(url, UriKind.Absolute, out uri)) { Status("الرابط مش صحيح.", false); return; }
+            if (url.Length > 500) { Status("الرابط طويل أوي.", false); return; }
+            if (currentLogo == null) { Status("اختار صورة اللوجو الأول.", false); ShowSection(1); return; }
+            string credit = creditBox.Text.Trim();
+            if (credit.Length == 0) { Status("اكتب الاسم اللي يظهر في شاشة البداية.", false); ShowSection(2); return; }
+            if (credit.Length > 60) { Status("الاسم طويل أوي - خليه أقل من 60 حرف.", false); ShowSection(2); return; }
+            string phone = phoneBox.Text.Trim();
+            if (phone.Length > 40) { Status("رقم التليفون طويل أوي.", false); ShowSection(2); return; }
+
+            string suggested = uri.Host.Replace("www.", "") + ".exe";
+            foreach (char c in Path.GetInvalidFileNameChars()) suggested = suggested.Replace(c, '-');
+
+            string outPath;
+            using (SaveFileDialog sfd = new SaveFileDialog())
+            {
+                sfd.Title = "احفظ البرنامج فين؟";
+                sfd.Filter = "برنامج ويندوز|*.exe";
+                sfd.FileName = suggested;
+                if (sfd.ShowDialog() != DialogResult.OK) return;
+                outPath = sfd.FileName;
+            }
+
+            byte[] ico;
+            if (editedLogo != null) ico = BuildCore.IcoFromImage(editedLogo);
+            else if (rawIcoBytes != null) ico = rawIcoBytes;
+            else ico = BuildCore.IcoFromImage(currentLogo);
+
+            string modeCode = splashMode == SplashMode.Image ? "imag" : (splashMode == SplashMode.Site ? "site" : "logo");
+            string intro = "";
+            if (splashMode == SplashMode.Site)
+            {
+                intro = introUrlBox.Text.Trim();
+                if (intro.Length == 0) { Status("اكتب لينك الموقع اللي يفتح الأول.", false); ShowSection(2); return; }
+                if (!intro.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
+                    !intro.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                {
+                    intro = "https://" + intro;
+                }
+                Uri introUri;
+                if (!Uri.TryCreate(intro, UriKind.Absolute, out introUri)) { Status("لينك الموقع الأول مش صحيح.", false); return; }
+                if (intro.Length > 500) { Status("لينك الموقع الأول طويل أوي.", false); return; }
+            }
+            byte[] splash = null;
+            if (splashMode == SplashMode.Image)
+            {
+                if (splashImageBytes == null) { Status("اختار صورة شاشة البداية الأول.", false); ShowSection(2); return; }
+                splash = splashImageBytes;
+            }
+
+            BuildCore.Generate(GetEmbeddedLauncher(), url, phone, credit, ico, outPath, modeCode, (int)secondsBox.Value, intro, splash, uri.Host);
+            IconRefresh.AfterBuild(outPath);
+            progBar.Value = 100; Status("تم! البرنامج اتعمل هنا: " + outPath + " - دبل كليك عليه وهيفتح الموقع.", true);
+        }
+        catch (Exception ex)
+        {
+            Status("حصلت مشكلة: " + ex.Message + " (التفاصيل في: " + BuildLogPath() + ")", false); ShowBuildError(ex);
+        }
+    }
+
+
+
+    private void ShowAbout()
+    {
+        MessageBox.Show("شبّاك - الإصدار " + ProgramVersion + "\n\nبيحوّل موقعك (رابط، ملفات HTML، أو PHP مع قاعدة بيانات) لبرنامج ويندوز EXE واحد، من غير ما العميل يثبّت أي حاجة.\n\n" + DefaultCredit + "\nللتواصل: " + DefaultPhone + "\n\nبيشتغل على ويندوز 7 / 10 / 11.",
+            "عن شبّاك", MessageBoxButtons.OK, MessageBoxIcon.Information, MessageBoxDefaultButton.Button1, MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
+    }
+
+    private static string BuildLogPath()
+    {
+        string d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Shubbak-Builder");
+        try { Directory.CreateDirectory(d); } catch { }
+        return Path.Combine(d, "build.log");
+    }
+
+    private static void BuildLog(string line)
+    {
+        try
+        {
+            string f = BuildLogPath();
+            try { if (File.Exists(f) && new FileInfo(f).Length > 512 * 1024) File.Delete(f); } catch { }
+            File.AppendAllText(f, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " " + line + "\r\n", Encoding.UTF8);
+        }
+        catch { }
+    }
+
+    private void ShowBuildError(Exception ex)
+    {
+        BuildLog("ERROR (Shubbak " + ProgramVersion + ", " + Environment.OSVersion + ", CLR " + Environment.Version + "): " + ex.ToString());
+        try
+        {
+            string full = ex.ToString();
+            if (full.Length > 900) full = full.Substring(0, 900) + "...";
+            MessageBox.Show("حصلت مشكلة وقت الإنشاء.\n\n" + full + "\n\nالتفاصيل الكاملة اتحفظت في الملف:\n" + BuildLogPath() + "\n\nابعت الملف ده للمطوّر.",
+                "شبّاك - مشكلة", MessageBoxButtons.OK, MessageBoxIcon.Error, MessageBoxDefaultButton.Button1, MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
+        }
+        catch { }
+    }
+    private int lastPct;
+    private void SetProgress(int pct, string stage)
+    {
+        try
+        {
+            if (pct < lastPct && pct != 0) pct = lastPct;
+            lastPct = pct; progBar.Value = pct;
+            if (stage != null) { statusLabel.Text = stage; statusLabel.ForeColor = Theme.Green; }
+        }
+        catch { }
+    }
+
+    // Turns the builder's log lines into stage names and percentages.
+    private void StageFromLog(string m)
+    {
+        if (m == null) return;
+        if (m.StartsWith("بنزّل"))
+        {
+            int pc = 8;
+            try { System.Text.RegularExpressions.Match mt = System.Text.RegularExpressions.Regex.Match(m, @":\s*(\d+)\s*/\s*(\d+)"); if (mt.Success) pc = 6 + (int)(20.0 * int.Parse(mt.Groups[1].Value) / Math.Max(1, int.Parse(mt.Groups[2].Value))); } catch { }
+            SetProgress(pc, "(" + pc + "%) " + m); return;
+        }
+        if (m.StartsWith("بفك PHP")) { SetProgress(28, "(28%) بفك PHP..."); return; }
+        if (m.StartsWith("بفك MariaDB")) { SetProgress(32, "(32%) بفك MariaDB (قاعدة البيانات)..."); return; }
+        if (m.StartsWith("بجهز ملف التشغيل")) { SetProgress(38, "(38%) بجهز ملف التشغيل والأيقونة ومعلومات الإصدار..."); return; }
+        if (m.StartsWith("بضيف ملفات الموقع")) return;
+        if (m.StartsWith("بضيف PHP")) return;
+        if (m.StartsWith("بضيف MariaDB")) return;
+        if (m.StartsWith("بكتب الملف النهائي")) { SetProgress(88, "(88%) بكتب الملف النهائي وبجمّع كل حاجة..."); return; }
+        if (m.StartsWith("بعمل ملف Setup")) { SetProgress(95, "(95%) بعمل ملف التثبيت (Setup)..."); return; }
+        if (m.StartsWith("تحذير")) { statusLabel.Text = m; return; }
+        statusLabel.Text = m; statusLabel.ForeColor = Theme.Green;
+    }
+
+    private bool building;
+    private BundleSpec cfgSpec;
+
+    private void ShowConfigReport(BundleSpec s)
+    {
+        try
+        {
+            StringBuilder sb = new StringBuilder();
+            sb.AppendLine("اتعدّل على نسخة جوه البرنامج (مجلد موقعك الأصلي ما اتلمسش):");
+            sb.AppendLine();
+            if (s.RuntimeWarning != null) { sb.AppendLine(s.RuntimeWarning); sb.AppendLine(); }
+            if (s.ConfigChanges.Count == 0) sb.AppendLine(s.ConfigWarning ?? "مفيش تعديلات.");
+            int shown = 0;
+            foreach (string c in s.ConfigChanges) { if (shown++ >= 25) { sb.AppendLine("... و " + (s.ConfigChanges.Count - 25) + " تعديل كمان"); break; } sb.AppendLine("• " + c); }
+            MessageBox.Show(sb.ToString(), "شبّاك - تعديلات الإعدادات", MessageBoxButtons.OK,
+                s.ConfigChanges.Count == 0 ? MessageBoxIcon.Warning : MessageBoxIcon.Information,
+                MessageBoxDefaultButton.Button1, MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
+        }
+        catch { }
+    }
+
+
+
+    private void CenterLic()
+    {
+        try { licHost.Location = new Point(Math.Max(0, (pageLic.ClientSize.Width - 708) / 2), 24 - (licScrollBar != null ? licScrollBar.Position : 0)); } catch { }
+    }
+
+    private void UpdateLicScroll()
+    {
+        try
+        {
+            if (licScrollBar == null) return;
+            licScrollBar.SetBounds(2, 6, 12, Math.Max(20, pageLic.ClientSize.Height - 12));
+            int content = licHost.Height + 48;
+            licScrollBar.SetRange(content - pageLic.ClientSize.Height, pageLic.ClientSize.Height);
+            CenterLic();
+        }
+        catch { }
+    }
+
+    private sealed class LicWheel : IMessageFilter
+    {
+        private readonly BuilderForm f;
+        public LicWheel(BuilderForm form) { f = form; }
+        public bool PreFilterMessage(ref Message m)
+        {
+            if (m.Msg != 0x20A || f.pageLic == null || !f.pageLic.Visible || f.licScrollBar == null || !f.licScrollBar.Visible) return false;
+            try
+            {
+                Point pt = f.pageLic.PointToClient(Cursor.Position);
+                if (!f.pageLic.ClientRectangle.Contains(pt)) return false;
+                Control under = Control.FromHandle(m.HWnd);
+                if (under is SkinSpin || under is SkinCombo) return false;
+                int delta = (short)(((long)m.WParam >> 16) & 0xFFFF);
+                f.licScrollBar.Position = f.licScrollBar.Position - Math.Sign(delta) * 60;
+                return true;
+            }
+            catch { return false; }
+        }
+    }
+
+    private CheckBox LicCheck(string text, bool on)
+    {
+        CheckBox c = new SkinCheck(); c.Text = text; c.Checked = on; c.ForeColor = Theme.Text; c.RightToLeft = RightToLeft.Yes; return c;
+    }
+
+    // Shows only the controls that belong to the chosen options and stacks them from the top.
+    private void SaveServerFile()
+    {
+        try
+        {
+            string target = Environment.GetEnvironmentVariable("SHUBBAK_TEST_SAVE");
+            if (string.IsNullOrEmpty(target))
+            {
+                using (SaveFileDialog sfd = new SaveFileDialog())
+                {
+                    sfd.Title = "احفظ license-server.php فين؟"; sfd.Filter = "PHP|*.php"; sfd.FileName = "license-server.php";
+                    if (sfd.ShowDialog(this) != DialogResult.OK) return;
+                    target = sfd.FileName;
+                }
+            }
+            File.WriteAllText(target, ServerPhp.Replace("\r\n", "\n"), new UTF8Encoding(false));
+            Status("اتحفظ ملف السيرفر: " + target, true);
+            if (Environment.GetEnvironmentVariable("SHUBBAK_TEST_SAVE") == null)
+                MessageBox.Show("اتحفظ الملف هنا:\n" + target + "\n\nإزاي تستخدمه:\n1) ارفع الملف على استضافتك (مجلد public_html مثلاً) من لوحة الاستضافة أو FTP.\n2) افتح الرابط في المتصفح. لازم يظهر سطرين: ok=0 و reason=bad. ده معناه إن الملف شغال (طلب من غير بيانات).\n3) الصق الرابط الكامل (https://موقعك/license-server.php) في خانة رابط السيرفر هنا.\n\nالملف بيحفظ بيانات التراخيص جنبه، فلازم المجلد يكون قابل للكتابة.", "شبّاك", MessageBoxButtons.OK, MessageBoxIcon.Information, MessageBoxDefaultButton.Button1, MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
+        }
+        catch (Exception ex) { Status("مقدرتش أحفظ الملف: " + ex.Message, false); }
+    }
+
+    private void LayoutLic()
+    {
+        try
+        {
+            int R = 676, y = 40;
+            licEnable.SetBounds(360, y, 316, 24); y += 34;
+            bool on = licEnable.Checked;
+            foreach (Control c in new Control[] { licRDays, licRDate, licRNone, licDaysBox, licDatePick, licDevLabel, licDevBox, licModeLabel, licMode, licHelpBtn, licSaveBtn, licUrl, licNoteOffline, licNoteServer, licAfterLabel, licAfterKind, licAfterUrl, licAfterMsg, licAfterHtml })
+                c.Visible = false;
+            if (on)
+            {
+                licRDays.SetBounds(480, y, 196, 24); licRDays.Visible = true; licDaysBox.SetBounds(340, y, 100, 24); licDaysBox.Visible = licRDays.Checked; y += 30;
+                licRDate.SetBounds(480, y, 196, 24); licRDate.Visible = true; licDatePick.SetBounds(300, y, 140, 24); licDatePick.Visible = licRDate.Checked; y += 30;
+                licRNone.SetBounds(480, y, 196, 24); licRNone.Visible = true; y += 40;
+                licDevLabel.Visible = true; licDevLabel.Location = new Point(14, y + 2); licDevBox.SetBounds(560, y, 110, 24); licDevBox.Visible = true; y += 40;
+                bool server = licMode.SelectedIndex == 1;
+                licModeLabel.Visible = true; licModeLabel.Location = new Point(14, y + 2); licMode.SetBounds(380, y, 290, 24); licMode.Visible = true; y += 34; licSaveBtn.SetBounds(484, y - 1, 186, 28); licSaveBtn.Visible = true; licHelpBtn.SetBounds(306, y - 1, 170, 28); licHelpBtn.Visible = true; y += 36;
+                if (server) { licUrl.SetBounds(14, y, 656, 24); licUrl.Visible = true; y += 30; licNoteServer.Location = new Point(14, y); licNoteServer.Visible = true; y += 26; }
+                else { licNoteOffline.Location = new Point(14, y); licNoteOffline.Visible = true; y += 26; }
+                y += 10;
+                licAfterLabel.Visible = true; licAfterLabel.Location = new Point(14, y + 2); licAfterKind.SetBounds(480, y, 190, 24); licAfterKind.Visible = true; y += 34;
+                if (licAfterKind.SelectedIndex == 0) { licAfterUrl.SetBounds(14, y, 656, 24); licAfterUrl.Visible = true; y += 30; }
+                else if (licAfterKind.SelectedIndex == 1) { licAfterHtml.SetBounds(14, y, 656, 60); licAfterHtml.Visible = true; y += 66; }
+                else { licAfterMsg.SetBounds(14, y, 656, 70); licAfterMsg.Visible = true; y += 76; }
+            }
+            licCard.SetBounds(0, 66, 690, y + 14);
+            int sy = 40;
+            licOutKind.SetBounds(420, sy, 250, 24); sy += 38;
+            bool setup = licOutKind.SelectedIndex >= 1;
+            licNameLabel.Visible = licSetupName.Visible = licDesk.Visible = licMenu.Visible = licUninst.Visible = setup;
+            if (setup)
+            {
+                licNameLabel.Location = new Point(14, sy + 2); licSetupName.SetBounds(380, sy, 290, 24); sy += 34;
+                licDesk.SetBounds(440, sy, 230, 24); sy += 26; licMenu.SetBounds(440, sy, 230, 24); sy += 26; licUninst.SetBounds(300, sy, 370, 24); sy += 28;
+            }
+            setCard.SetBounds(0, 66 + y + 14 + 14, 690, sy + 12);
+            licHost.Height = setCard.Bottom + 24;
+            licCard.Invalidate(); setCard.Invalidate(); UpdateLicScroll();
+        }
+        catch { }
+    }
+
+    private string BuildLicenseCfg(BundleSpec s)
+    {
+        StringBuilder b = new StringBuilder();
+        if (licEnable != null && licEnable.Checked)
+        {
+            b.Append("lic=1\r\n");
+            b.Append("licexp=" + (licRDays.Checked ? "days" : licRDate.Checked ? "date" : "none") + "\r\n");
+            b.Append("licdays=" + (int)licDaysBox.Value + "\r\n");
+            b.Append("licdate=" + licDatePick.Value.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) + "\r\n");
+            b.Append("licdev=" + (int)licDevBox.Value + "\r\n");
+            b.Append("licmode=" + (licMode.SelectedIndex == 1 ? "server" : "offline") + "\r\n");
+            if (licMode.SelectedIndex == 1) b.Append("licurl=" + licUrl.Text.Trim() + "\r\n");
+            b.Append("licgrace=3\r\n");
+            if (licAfterKind.SelectedIndex == 0) { string t = licAfterUrl.Text.Trim(); if (t.Length > 0 && !t.StartsWith("http", StringComparison.OrdinalIgnoreCase)) t = "https://" + t; b.Append("afterkind=url\r\nafterurl=" + t + "\r\n"); }
+            else if (licAfterKind.SelectedIndex == 1 && File.Exists(licAfterHtml.Text)) b.Append("afterkind=html\r\nafterhtml64=" + Convert.ToBase64String(File.ReadAllBytes(licAfterHtml.Text)) + "\r\n");
+            else b.Append("afterkind=msg\r\naftermsg=" + licAfterMsg.Text.Trim().Replace("\r", " ").Replace("\n", " ") + "\r\n");
+        }
+        return b.ToString();
+    }
+
+    internal const string ServerPhp = @"<?php
+// license-server.php : upload next to your site, set the URL in Shubbak. Data in licenses.json (keep it private).
+// Edit $EXPIRES (per license id) or leave empty for no server-side expiry.
+header('Content-Type: text/plain; charset=utf-8');
+$EXPIRES = [ /* 'LICENSE_ID' => '2026-12-31', */ ];
+$lic = preg_replace('/[^a-zA-Z0-9_-]/', '', $_GET['lic'] ?? '');
+$dev = preg_replace('/[^a-f0-9]/', '', $_GET['dev'] ?? '');
+$max = max(1, (int)($_GET['max'] ?? 1));
+if ($lic === '' || $dev === '') { echo ""ok=0
+reason=bad
+""; exit; }
+$f = __DIR__ . '/licenses.json';
+$db = is_file($f) ? (json_decode(file_get_contents($f), true) ?: []) : [];
+if (isset($EXPIRES[$lic]) && date('Y-m-d') > $EXPIRES[$lic]) { echo ""ok=0
+reason=expired
+""; exit; }
+$devs = $db[$lic] ?? [];
+if (!in_array($dev, $devs)) {
+  if (count($devs) >= $max) { echo ""ok=0
+reason=device
+""; exit; }
+  $devs[] = $dev; $db[$lic] = $devs; file_put_contents($f, json_encode($db), LOCK_EX);
+}
+echo ""ok=1
+"";
+";
+
+    private void BuildBundle()
+    {
+        try
+        {
+            if (building) return;
+            string folder = folderBox.Text.Trim();
+            if (folder.Length == 0 || !Directory.Exists(folder)) { Status("اختار مجلد الموقع الأول.", false); ShowSection(1); return; }
+            if (folder != lastScanFolder) AutoDetectFolder();
+            bool php = appKind == AppKind.Php;
+            if (!php && !File.Exists(Path.Combine(folder, "index.html")) && !File.Exists(Path.Combine(folder, "index.htm")))
+            { Status("المجلد مفيهوش index.html.", false); ShowSection(1); return; }
+            if (php && !File.Exists(Path.Combine(folder, "index.php")) && !File.Exists(Path.Combine(folder, "index.html")) && !File.Exists(Path.Combine(folder, "public", "index.php")))
+            { Status("المجلد مفيهوش index.php.", false); ShowSection(1); return; }
+            if (currentLogo == null) { Status("اختار صورة اللوجو الأول.", false); ShowSection(3); return; }
+            string credit = creditBox.Text.Trim();
+            if (credit.Length == 0 || credit.Length > 60) { Status("اكتب الاسم (أقل من 60 حرف).", false); ShowSection(4); return; }
+            string phone = phoneBox.Text.Trim();
+            if (phone.Length > 40) { Status("رقم التليفون طويل أوي.", false); ShowSection(4); return; }
+            string sql = null, dbName = "app", dbUser = "root", dbPass = "";
+            bool useDb = false;
+            if (php)
+            {
+                sql = sqlBox.Text.Trim();
+                if (sql.Length > 0 && !File.Exists(sql)) { Status("ملف SQL مش موجود.", false); ShowSection(1); return; }
+                useDb = sql.Length > 0 || dbNameBox.Text.Trim().Length > 0 || (lastScan != null && lastScan.HasDb);
+                dbName = dbNameBox.Text.Trim(); dbUser = dbUserBox.Text.Trim(); dbPass = dbPassBox.Text;
+                if (useDb && dbName.Length == 0)
+                {
+                    string guess = (lastScan != null && lastScan.DbName.Length > 0) ? lastScan.DbName : new DirectoryInfo(folder).Name;
+                    StringBuilder only = new StringBuilder();
+                    foreach (char c in guess) if (char.IsLetterOrDigit(c) || c == '_') only.Append(c);
+                    dbName = only.Length > 0 ? only.ToString().ToLowerInvariant() : "app";
+                    dbNameBox.Text = dbName;
+                }
+                if (useDb)
+                {
+                    foreach (char c in dbName) if (!(char.IsLetterOrDigit(c) || c == '_')) { Status("اسم القاعدة حروف وأرقام و _ بس.", false); ShowSection(1); return; }
+                    if (dbName.Length == 0) { Status("اكتب اسم القاعدة.", false); ShowSection(1); return; }
+                    if (dbUser.Length == 0) dbUser = "root";
+                    foreach (char c in dbUser) if (!(char.IsLetterOrDigit(c) || c == '_')) { Status("اسم المستخدم حروف وأرقام و _ بس.", false); ShowSection(1); return; }
+                    if (dbPass.IndexOfAny(new[] { '\'', '\\', '"', '`' }) >= 0) { Status("الباسورد مينفعش فيه ' \\ \" `", false); ShowSection(1); return; }
+                }
+            }
+            string phpCustom = php ? phpDirBox.Text.Trim() : "", mariaCustom = (php && useDb) ? mariaDirBox.Text.Trim() : "";
+            if (php)
+            {
+                string fixedPhp = Runtimes.FindPhpDir(phpCustom);
+                if (phpCustom.Length > 0 && fixedPhp == null)
+                {
+                    Status("خانة \"مجلد PHP جاهز\" فيها مسار مفيهوش php.exe (" + phpCustom + "). امسحها لو عايز تحميل تلقائي، أو اختار مجلد php الصح.", false);
+                    ShowSection(2); phpDirBox.Focus(); return;
+                }
+                if (fixedPhp != null) phpCustom = fixedPhp;
+                string fixedMaria = Runtimes.FindMariaDir(mariaCustom);
+                if (mariaCustom.Length > 0 && fixedMaria == null)
+                {
+                    Status("خانة \"مجلد MariaDB جاهز\" فيها مسار مفيهوش bin\\mysqld.exe (" + mariaCustom + "). امسحها لو عايز تحميل تلقائي.", false);
+                    ShowSection(2); mariaDirBox.Focus(); return;
+                }
+                if (fixedMaria != null) mariaCustom = fixedMaria;
+            }
+            if (licEnable.Checked)
+            {
+                if (licMode.SelectedIndex == 1)
+                {
+                    string lu = licUrl.Text.Trim();
+                    if (!(lu.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || lu.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) || lu.Length < 12) { Status("اكتب رابط السيرفر كامل (مثال: https://yoursite.com/license-server.php) في صفحة الاشتراك.", false); ShowSection(6); return; }
+                }
+                if (licAfterKind.SelectedIndex == 0 && licAfterUrl.Text.Trim().Length == 0) { Status("اكتب الرابط اللي يفتح بعد انتهاء الاشتراك (مثال: https://yoursite.com/renew) في صفحة الاشتراك.", false); ShowSection(6); return; }
+                if (licAfterKind.SelectedIndex == 2 && licAfterMsg.Text.Trim().Length == 0) { Status("اكتب رسالة انتهاء الاشتراك في صفحة الاشتراك.", false); ShowSection(6); return; }
+            }
+            string suggested = new DirectoryInfo(folder).Name;
+            if (suggested.Length == 0) suggested = "app";
+            foreach (char c in Path.GetInvalidFileNameChars()) suggested = suggested.Replace(c, '-');
+            string outPath;
+            using (SaveFileDialog sfd = new SaveFileDialog())
+            {
+                sfd.Title = "احفظ البرنامج فين؟";
+                sfd.Filter = "برنامج ويندوز|*.exe";
+                sfd.FileName = suggested + ".exe";
+                if (sfd.ShowDialog() != DialogResult.OK) return;
+                outPath = sfd.FileName;
+            }
+            try
+            {
+                string fa = Path.GetFullPath(folder).TrimEnd('\\') + "\\", oa = Path.GetFullPath(outPath);
+                if (oa.StartsWith(fa, StringComparison.OrdinalIgnoreCase) && MessageBox.Show("المكان اللي اخترته جوه مجلد الموقع نفسه.\nهستبعد الملف الناتج وأي نسخ قديمة منه من البرنامج تلقائي، بس الأفضل تحفظه برّه المجلد.\n\nتحفظه برّه المجلد؟", "شبّاك", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1, MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign) == DialogResult.Yes) { Status("اختار مكان حفظ برّه مجلد الموقع وادوس إنشاء تاني.", false); return; }
+            }
+            catch { }
+            byte[] ico;
+            if (editedLogo != null) ico = BuildCore.IcoFromImage(editedLogo);
+            else if (rawIcoBytes != null) ico = rawIcoBytes;
+            else ico = BuildCore.IcoFromImage(currentLogo);
+            string modeCode = splashMode == SplashMode.Image ? "imag" : "logo";
+            byte[] splash = null;
+            if (splashMode == SplashMode.Image)
+            {
+                if (splashImageBytes == null) { Status("اختار صورة شاشة البداية الأول.", false); ShowSection(4); return; }
+                splash = splashImageBytes;
+            }
+            int secs = (int)secondsBox.Value;
+            string phpVer = phpVersion;
+            bool wantBrowser = embedBrowser.Checked;
+            Runtimes.Win7 = phpVer.StartsWith("7.");
+            if (licEnable.Checked && licAfterKind.SelectedIndex == 1 && !File.Exists(licAfterHtml.Text)) { Status("اختار ملف HTML بتاع صفحة انتهاء الاشتراك.", false); ShowSection(6); return; }
+            int outKind = licOutKind.SelectedIndex; string setupName = licSetupName.Text.Trim(); bool lDesk = licDesk.Checked, lMenu = licMenu.Checked, lUn = licUninst.Checked; bool serverMode = licEnable.Checked && licMode.SelectedIndex == 1;
+            string licCfgText = BuildLicenseCfg(null);
+            byte[] launcher = GetEmbeddedLauncher("BundleApp.exe");
+            building = true;
+            buildButton.Enabled = false;
+            lastPct = 0; SetProgress(2, "(2%) بدأت الإنشاء...");
+            System.Threading.Thread t = new System.Threading.Thread(delegate ()
+            {
+                string err = null; Exception errEx = null;
+                Action<string> log = delegate (string m) { BuildLog(m); try { BeginInvoke((Action)delegate { StageFromLog(m); }); } catch { } };
+                try
+                {
+                    BundleSpec s = new BundleSpec(); cfgSpec = s;
+                    s.Kind = php ? "php" : "static";
+                    s.WwwDir = folder;
+                    s.ExtraCfg = licCfgText;
+                    if (wantBrowser) s.BrowserDir = Runtimes.EnsureFirefox(log);
+                    s.DbName = dbName; s.DbUser = dbUser; s.DbPass = dbPass; s.RewriteConfig = php && useDb;
+                    if (php)
+                    {
+                        s.PhpDir = Runtimes.EnsurePhp(phpVer, phpCustom, log);
+                        if (useDb) s.MariaDir = Runtimes.EnsureMaria(mariaCustom, log);
+                        s.SqlFile = string.IsNullOrEmpty(sql) ? null : sql;
+                        s.CaFile = Runtimes.EnsureCa(log);
+                    }
+                    string appOut = outKind == 1 ? outPath + ".app.tmp" : outPath;
+                    DateTime packStart = DateTime.MinValue;
+                    BundleBuilder.Progress = delegate (long d, long tot)
+                    {
+                        if (packStart == DateTime.MinValue) packStart = DateTime.UtcNow;
+                        double f = tot > 0 ? Math.Min(1.0, (double)d / tot) : 0;
+                        int pc = 40 + (int)(46 * f);
+                        double el = (DateTime.UtcNow - packStart).TotalSeconds;
+                        string eta = "";
+                        if (f > 0.04 && el > 2) { int rem = (int)Math.Ceiling(el * (1 - f) / f); eta = rem >= 60 ? " - باقي حوالي " + (rem / 60) + " دقيقة" : " - باقي حوالي " + rem + " ثانية"; }
+                        string txt = "(" + pc + "%) بنسخ وبضغط الملفات: " + (d / 1048576) + " من " + (tot / 1048576) + " ميجا" + eta;
+                        try { BeginInvoke((Action)delegate { SetProgress(pc, txt); }); } catch { }
+                    };
+                    BundleBuilder.Build(launcher, s, phone, credit, ico, appOut, modeCode, secs, splash, log);
+                    BundleBuilder.Progress = null;
+                    if (outKind >= 1)
+                    {
+                        log("بعمل ملف Setup...");
+                        string nm = setupName.Length > 0 ? setupName : suggested;
+                        string setupPath = outKind == 1 ? outPath : Path.Combine(Path.GetDirectoryName(outPath), Path.GetFileNameWithoutExtension(outPath) + "-Setup.exe");
+                        SetupBuilder.Make(GetEmbeddedLauncher("SetupApp.exe"), appOut, setupPath, nm, s.Id, BuildCore.AppVersion, credit, lDesk, lMenu, lUn, ico);
+                        if (outKind == 1) { try { File.Delete(appOut); } catch { } }
+                    }
+                    if (serverMode) { try { File.WriteAllText(Path.Combine(Path.GetDirectoryName(outPath), "license-server.php"), ServerPhp.Replace("\r\n", "\n"), new UTF8Encoding(false)); } catch { } }
+                    IconRefresh.AfterBuild(outPath);
+                }
+                catch (Exception ex) { err = ex.Message; errEx = ex; }
+                try
+                {
+                    BeginInvoke((Action)delegate
+                    {
+                        building = false;
+                        buildButton.Enabled = true;
+                        if (err != null) { Status("حصلت مشكلة: " + err + " (التفاصيل في: " + BuildLogPath() + ")", false); if (errEx != null) ShowBuildError(errEx); }
+                        else { progBar.Value = 100; lastPct = 100; Status("تم! البرنامج اتعمل هنا: " + outPath + " (" + (new FileInfo(outPath).Length / 1048576) + " ميجا)", true); }
+                        if (cfgSpec != null && cfgSpec.RewriteConfig) ShowConfigReport(cfgSpec);
+                        if (cfgSpec != null && cfgSpec.RuntimeWarning != null) { try { MessageBox.Show(cfgSpec.RuntimeWarning, "شبّاك - تنبيه مهم", MessageBoxButtons.OK, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button1, MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign); } catch { } }
+                    });
+                }
+                catch { }
+            });
+            t.IsBackground = true;
+            t.Start();
+        }
+        catch (Exception ex)
+        {
+            building = false;
+            buildButton.Enabled = true;
+            Status("حصلت مشكلة: " + ex.Message + " (التفاصيل في: " + BuildLogPath() + ")", false); ShowBuildError(ex);
+        }
+    }
+
+    private void Status(string msg, bool ok)
+    {
+        try
+        {
+            statusLabel.Text = msg;
+            statusLabel.ForeColor = ok ? Theme.Green : Theme.Red;
+        }
+        catch { }
+    }
+
+    // The form handles the drop message itself as well, so the fallback keeps
+    // working even if a child control's hook is ever lost.
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == DropKit.WM_DROPFILES)
+        {
+            string[] files = null;
+            try
+            {
+                files = DropKit.ReadFiles(m.WParam);
+                DropKit.Log("WM_DROPFILES on the form -> " + files.Length + " item(s)");
+            }
+            catch { }
+            DropKit.Finish(m.WParam);
+            if (files != null && files.Length > 0)
+            {
+                try { RouteDrop(this, files); } catch { }
+            }
+            return;
+        }
+        base.WndProc(ref m);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            if (editedLogo != null) { try { editedLogo.Dispose(); } catch { } }
+            if (currentLogo != null) { try { currentLogo.Dispose(); } catch { } }
+            if (splashThumb != null) { try { splashThumb.Dispose(); } catch { } }
+        }
+        base.Dispose(disposing);
+    }
+
+    private static byte[] GetEmbeddedLauncher() { return GetEmbeddedLauncher("SiteApp.exe"); }
+
+    private static byte[] GetEmbeddedLauncher(string resName)
+    {
+        Assembly asm = Assembly.GetExecutingAssembly();
+        using (Stream s = asm.GetManifestResourceStream(resName))
+        {
+            if (s == null) throw new IOException("ملف التشغيل الداخلي مش موجود.");
+            using (MemoryStream ms = new MemoryStream())
+            {
+                s.CopyTo(ms);
+                return ms.ToArray();
+            }
+        }
+    }
+}

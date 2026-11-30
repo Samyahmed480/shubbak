@@ -1,0 +1,79 @@
+# Shubbak (شبّاك)
+
+[العربية](#العربية) | [English](#english)
+
+---
+
+## العربية
+
+**شبّاك** برنامج ويندوز (ملف EXE واحد) بيحوّل موقعك لتطبيق جاهز للتسليم للعميل. بتدخل لينك موقع، أو مجلد HTML، أو مشروع PHP + MySQL (مع ملف SQL)، وبتطلّع منه:
+
+| المدخل | EXE (ويندوز) | APK (أندرويد) | AAB (Google Play) |
+|---|---|---|---|
+| لينك موقع | نعم | نعم | نعم |
+| مجلد HTML / ملفات ثابتة | نعم | نعم | نعم |
+| مشروع PHP + MySQL | نعم (PHP و MariaDB جوّه البرنامج) | نعم (PHP و MariaDB شغّالين جوّه التطبيق) | نعم |
+
+### المميزات
+- يشتغل على أي جهاز ويندوز 7 فما فوق (32 و64 بت) من غير تثبيت حاجة، وأوفلاين.
+- تطبيق PHP على الأندرويد بيشغّل PHP و MariaDB جوّه التطبيق نفسه (أوفلاين)، مش مجرد فتح لينك.
+- بيحمّل ملفات CDN (Font Awesome، خطوط Google، jQuery...) ويضمّنها تلقائي عشان التطبيق يشتغل من غير نت.
+- بيكتشف ملف SQL واسم قاعدة البيانات ويوزر وباسورد القاعدة من إعدادات المشروع نفسه.
+- بيعمل مفتاح توقيع لكل تطبيق ويحفظه، ويعيد استخدامه في التحديثات، ورقم البناء بيزيد لوحده.
+- نظام اشتراك اختياري (أوفلاين أو بسيرفر PHP)، وملف Setup للعملاء.
+
+### البناء من الكود
+المترجم: .NET SDK (Roslyn csc) مع مراجع net48.
+```
+bash build.sh            # بيطلّع out/Shubbak-v*.exe
+```
+قوالب الأندرويد (`android/embed/*` وحزم PHP) نواتج بناء ومش في المستودع. بتتولّد بـ:
+```
+python3 android/gen.py --template --kind php --input DIR --dump x.sql --name SHUBBAK_APP_NAME --package com.shubbak.tpl --out OUT
+```
+وده محتاج Android SDK build-tools و JDK 17 و bundletool. تطبيق الأندرويد بيستخدم ملفات PHP و MariaDB مبنية لأندرويد (من حزم Termux) في `jni/<abi>` ولازم تتجهّز بنفسك.
+
+### مكوّنات الأندرويد
+المصدر في `android/tpl` (خدمة Foreground تشغّل `php -S` و `mariadbd` على unix socket بس، وبيانات المشروع ما بتتمسحش في التحديث). التعبئة والتوقيع بدون Java في `src/AndroidPack.cs` و `src/AndroidBuild.cs`.
+
+### ملاحظات قانونية
+البرنامج بيوزّع مع التطبيقات PHP و MariaDB (GPL/LGPL وتراخيص أخرى) وFirefox ESR في نسخة ويندوز. لازم تحط إشعارات التراخيص عند التوزيع.
+
+---
+
+## English
+
+**Shubbak** is a single-EXE Windows tool that turns a website into a ready-to-ship app. Give it a site link, an HTML folder, or a PHP + MySQL project (with a SQL dump), and export it as:
+
+| Input | EXE (Windows) | APK (Android) | AAB (Google Play) |
+|---|---|---|---|
+| Site link | yes | yes | yes |
+| HTML / static folder | yes | yes | yes |
+| PHP + MySQL project | yes (PHP and MariaDB inside) | yes (PHP and MariaDB run inside the app) | yes |
+
+### Features
+- Runs on any Windows 7+ PC (32 and 64 bit), fully offline, nothing to install.
+- The Android PHP app runs PHP and MariaDB inside the app itself, offline. It does not just load a URL.
+- Finds CDN assets (Font Awesome, Google Fonts, jQuery, ...) and bundles them so the app works with no internet.
+- Detects the SQL dump and reads the database name, user, password and host from the project's own config.
+- Creates one signing key per app, stores it, reuses it for updates, and raises the build number automatically.
+- Optional subscription/licence gate (offline or PHP server) and a Setup installer for customers.
+
+### Build from source
+Needs the .NET SDK (Roslyn `csc`) with net48 reference assemblies.
+```
+bash build.sh            # produces out/Shubbak-v*.exe
+```
+The Android templates (`android/embed/*` and the PHP template parts) are build outputs and are not in the repo. Generate them with:
+```
+python3 android/gen.py --template --kind php --input DIR --dump x.sql --name SHUBBAK_APP_NAME --package com.shubbak.tpl --out OUT
+```
+This needs the Android SDK build-tools, JDK 17 and bundletool. The Android PHP/MariaDB binaries (Termux builds) go in `jni/<abi>` and you have to prepare them yourself.
+
+### Android parts
+Template source is in `android/tpl`: a foreground service runs `php -S` and `mariadbd` on a unix socket only, and project data is kept across updates. Offline patching and signing (no Java needed) is in `src/AndroidPack.cs` and `src/AndroidBuild.cs`.
+
+### Legal
+Apps built with it ship PHP and MariaDB (GPL/LGPL and other licences), and Firefox ESR in the Windows build. Include the licence notices when you distribute.
+
+Built by Samy Ahmed (سامي أحمد).
