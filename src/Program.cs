@@ -620,7 +620,7 @@ internal sealed class BuilderForm : Form
     private TextBox licUrl, licSetupName;
 
     private readonly Label versionHint;
-    public const string ProgramVersion = "10.10.0";
+    public const string ProgramVersion = "10.10.1";
     private readonly TextBox logoUrlBox;
     private readonly TextBox introUrlBox;
     private readonly SkinSpin secondsBox;

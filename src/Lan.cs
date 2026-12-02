@@ -19,6 +19,8 @@ internal static partial class BundleProgram
     private static TcpListener lanListener;
     private static int lanPort;
 
+    private static int ConfiguredLanPort() { int p = 8080; int.TryParse(Cfg("lanport", "8080"), out p); return p < 1024 || p > 65535 ? 8080 : p; }
+
     private static bool LanOn() { return Cfg("lan", "0") == "1"; }
 
     private static string Sha256Hex(string s)
@@ -66,13 +68,18 @@ internal static partial class BundleProgram
         int.TryParse(Cfg("lanport", "8080"), out p);
         if (p < 1024 || p > 65535) p = 8080;
         TcpListener l = null;
-        for (int i = 0; i < 20 && l == null; i++)
+        for (int i = 0; i < 50 && l == null && p + i <= 65535; i++)
         {
             try { l = new TcpListener(IPAddress.Any, p + i); l.Start(128); lanPort = p + i; }
             catch { l = null; }
         }
+        if (l == null)
+        {
+            try { l = new TcpListener(IPAddress.Any, 0); l.Start(128); lanPort = ((IPEndPoint)l.LocalEndpoint).Port; }
+            catch { l = null; }
+        }
         if (l == null) { Log("lan: no free port from " + p); return false; }
-        if (lanPort != p) Log("lan: port " + p + " busy, using " + lanPort);
+        if (lanPort != p) Log("lan: port " + p + " busy, automatically using " + lanPort);
         lanListener = l;
         Log("lan listening on 0.0.0.0:" + lanPort + (Cfg("lanhash", "") != "" ? " (password)" : " (no password)"));
         Thread t = new Thread(delegate ()
@@ -102,6 +109,7 @@ internal static partial class BundleProgram
         {
             StringBuilder b = new StringBuilder("وضع الشبكة المحلية شغال. باقي الأجهزة (عرض من المتصفح بس) تفتح العنوان ده:\n\n");
             foreach (string ip in ips) b.Append("http://" + ip + ":" + lanPort + "/\n");
+            if (lanPort != ConfiguredLanPort()) b.Append("\n(البورت اللي اخترته كان مشغول، فاتختار بورت فاضي لوحده: " + lanPort + ")\n");
             b.Append("\nصفحة فيها العنوان وكود QR:\nhttp://" + ips[0] + ":" + lanPort + "/__shubbak/");
             if (Cfg("lanhash", "") != "") b.Append("\n\n(محتاجين كلمة السر اللي اتحطت وقت الإنشاء)");
             b.Append("\n\nلو ويندوز سأل عن السماح بالشبكة، اختار السماح (الشبكات الخاصة).\nسيب البرنامج مفتوح على الجهاز ده طول ما الأجهزة التانية شغالة.\nلتغيير الوضع (سيرفر / لوحده): افتح البرنامج وانت ضاغط Ctrl.");
