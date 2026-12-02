@@ -606,7 +606,8 @@ internal sealed class BuilderForm : Form
     private readonly TextBox versionBox;
     private readonly Panel pageLic;
     private readonly NavButton navLic;
-    private CheckBox licEnable, licDesk, licMenu, licUninst, embedBrowser;
+    private CheckBox licEnable, licDesk, licMenu, licUninst, embedBrowser, lanCheck;
+    private NumericUpDown lanPortBox; private TextBox lanPassBox;
     private CardPanel licCard, setCard;
     private Panel licHost; private SkinScroll licScrollBar;
     private Panel wizBar; private Button wizNext, wizBack; private Label wizHint; private int curStep;
@@ -619,7 +620,7 @@ internal sealed class BuilderForm : Form
     private TextBox licUrl, licSetupName;
 
     private readonly Label versionHint;
-    public const string ProgramVersion = "10.9.4";
+    public const string ProgramVersion = "10.10.0";
     private readonly TextBox logoUrlBox;
     private readonly TextBox introUrlBox;
     private readonly SkinSpin secondsBox;
@@ -1210,12 +1211,29 @@ internal sealed class BuilderForm : Form
             if (ok) BuildCore.AppVersion = versionBox.Text.Trim();
         };
         embedBrowser = new SkinCheck(); embedBrowser.Text = "ضمّن متصفح جوه البرنامج (لويندوز 7 وأجهزة من غير متصفح) - بيزوّد حوالي 85 ميجا";
-        embedBrowser.ForeColor = Theme.Text; embedBrowser.RightToLeft = RightToLeft.Yes; embedBrowser.SetBounds(200, 322, 500, 22); embedBrowser.Checked = false;
+        embedBrowser.ForeColor = Theme.Text; embedBrowser.RightToLeft = RightToLeft.Yes; embedBrowser.SetBounds(200, 336, 500, 22); embedBrowser.Checked = false;
         sumCard.Controls.Add(embedBrowser);
+        lanCheck = new SkinCheck(); lanCheck.Text = "وضع الشبكة المحلية: وقت فتح البرنامج يسأل (سيرفر / لوحده). في السيرفر باقي الأجهزة تشوف التطبيق من المتصفح";
+        lanCheck.ForeColor = Theme.Text; lanCheck.RightToLeft = RightToLeft.Yes; lanCheck.SetBounds(14, 364, 680, 22); lanCheck.Checked = false;
+        sumCard.Controls.Add(lanCheck);
+        Label lanPassLbl = MakeLabel("كلمة سر للأجهزة التانية (اختياري)", 8.5f, FontStyle.Regular, Theme.Muted, new Point(14, 396));
+        lanPassLbl.AutoSize = false; lanPassLbl.SetBounds(400, 396, 294, 20); lanPassLbl.TextAlign = ContentAlignment.MiddleRight;
+        sumCard.Controls.Add(lanPassLbl);
+        lanPassBox = new TextBox(); lanPassBox.SetBounds(250, 394, 140, 24); lanPassBox.RightToLeft = RightToLeft.No; lanPassBox.BorderStyle = BorderStyle.FixedSingle;
+        lanPassBox.BackColor = Theme.Field; lanPassBox.ForeColor = Theme.Text; lanPassBox.Font = new Font("Segoe UI", 10f); lanPassBox.UseSystemPasswordChar = true; lanPassBox.Enabled = false;
+        sumCard.Controls.Add(lanPassBox);
+        Label lanPortLbl = MakeLabel("البورت", 8.5f, FontStyle.Regular, Theme.Muted, new Point(14, 382));
+        lanPortLbl.AutoSize = false; lanPortLbl.SetBounds(180, 396, 60, 20); lanPortLbl.TextAlign = ContentAlignment.MiddleRight;
+        sumCard.Controls.Add(lanPortLbl);
+        lanPortBox = new NumericUpDown(); lanPortBox.SetBounds(100, 394, 75, 24); lanPortBox.Minimum = 1024; lanPortBox.Maximum = 65535; lanPortBox.Value = 8080;
+        lanPortBox.BackColor = Theme.Field; lanPortBox.ForeColor = Theme.Text; lanPortBox.Enabled = false;
+        sumCard.Controls.Add(lanPortBox);
+        lanCheck.CheckedChanged += delegate { lanPassBox.Enabled = lanCheck.Checked; lanPortBox.Enabled = lanCheck.Checked; };
+        sumCard.Height = 432;
         pageBuild.Controls.Add(sumCard);
 
         CardPanel buildCard = new CardPanel();
-        buildCard.SetBounds(0, 426, 708, 160);
+        buildCard.SetBounds(0, 512, 708, 160);
         buildCard.Paint += delegate(object s, PaintEventArgs e)
         {
             try
@@ -2507,6 +2525,19 @@ echo ""ok=1
             if (licEnable.Checked && licAfterKind.SelectedIndex == 1 && !File.Exists(licAfterHtml.Text)) { Status("اختار ملف HTML بتاع صفحة انتهاء الاشتراك.", false); ShowSection(6); return; }
             int outKind = licOutKind.SelectedIndex; string setupName = licSetupName.Text.Trim(); bool lDesk = licDesk.Checked, lMenu = licMenu.Checked, lUn = licUninst.Checked; bool serverMode = licEnable.Checked && licMode.SelectedIndex == 1;
             string licCfgText = BuildLicenseCfg(null);
+            if (lanCheck != null && lanCheck.Checked)
+            {
+                licCfgText += "lan=1\r\nlanport=" + (int)lanPortBox.Value + "\r\n";
+                if (lanPassBox.Text.Length > 0)
+                {
+                    using (System.Security.Cryptography.SHA256 sh = System.Security.Cryptography.SHA256.Create())
+                    {
+                        StringBuilder hx = new StringBuilder();
+                        foreach (byte hb in sh.ComputeHash(Encoding.UTF8.GetBytes(lanPassBox.Text))) hx.Append(hb.ToString("x2"));
+                        licCfgText += "lanhash=" + hx + "\r\n";
+                    }
+                }
+            }
             byte[] launcher = GetEmbeddedLauncher("BundleApp.exe");
             building = true;
             buildButton.Enabled = false;

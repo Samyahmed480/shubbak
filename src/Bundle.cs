@@ -90,6 +90,8 @@ internal static partial class BundleProgram
             }
 
             if (!LicenseOk()) return;
+            bool lanServer = false;
+            try { if (LanOn()) lanServer = LanChooseMode(); } catch (Exception ex) { Log("lan mode: " + ex.Message); }
             MakeJob();
             string mode = LauncherProgram.Blob(PhoneModeBlob(), "__MODE_BEGIN__");
             Thread worker = new Thread(delegate () { Prepare(exe, off, len); });
@@ -118,6 +120,7 @@ internal static partial class BundleProgram
                 Shutdown();
                 return;
             }
+            if (lanServer) { try { if (StartLan(webPort)) LanAnnounce(); } catch (Exception ex) { Log("lan start failed: " + ex.Message); } }
             File.WriteAllText(Path.Combine(root, "port.txt"), webPort.ToString());
             RunWindow("http://127.0.0.1:" + webPort + "/");
             Shutdown();
@@ -1089,6 +1092,7 @@ internal static partial class BundleProgram
     {
         stopping = true;
         try { if (errListener != null) errListener.Stop(); } catch { }
+        try { if (lanListener != null) lanListener.Stop(); } catch { }
         try
         {
             if (dbProc != null && !dbProc.HasExited)
