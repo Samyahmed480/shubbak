@@ -36,29 +36,98 @@ internal static partial class BundleProgram
 
     private static string LanToken() { return Sha256Hex(Cfg("lanhash", "") + "|shubbak-lan"); }
 
-    private static List<string> LocalIps()
+    // Network addresses of this PC, real LAN first. Virtual adapters (VirtualBox host-only, VMware, Hyper-V,
+    // WSL, Docker, VPN...) are not reachable from other devices on the router, so they are ranked last and
+    // only listed when nothing else exists.
+    private sealed class LanAddr { public string Ip, Name; public bool Virt, Gw, Wifi; }
+
+    private static readonly System.Text.RegularExpressions.Regex VirtRx = new System.Text.RegularExpressions.Regex(
+        "virtualbox|vmware|hyper-v|vethernet|wsl|docker|vpn|tap-|tap windows|tunnel|host-only|bluetooth|npcap|pseudo|zerotier|hamachi|tailscale|vbox|loopback|miniport|teredo|isatap",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    private static List<LanAddr> LanAddrs()
     {
-        List<string> priv = new List<string>(), other = new List<string>();
+        List<LanAddr> all = new List<LanAddr>();
         try
         {
             foreach (NetworkInterface ni in NetworkInterface.GetAllNetworkInterfaces())
             {
                 if (ni.OperationalStatus != OperationalStatus.Up) continue;
                 if (ni.NetworkInterfaceType == NetworkInterfaceType.Loopback || ni.NetworkInterfaceType == NetworkInterfaceType.Tunnel) continue;
-                foreach (UnicastIPAddressInformation ua in ni.GetIPProperties().UnicastAddresses)
+                IPInterfaceProperties props = ni.GetIPProperties();
+                bool gw = false;
+                foreach (GatewayIPAddressInformation g in props.GatewayAddresses)
+                    if (g.Address != null && g.Address.AddressFamily == AddressFamily.InterNetwork && !g.Address.Equals(IPAddress.Any)) gw = true;
+                bool virt = VirtRx.IsMatch(ni.Name + " " + ni.Description);
+                foreach (UnicastIPAddressInformation ua in props.UnicastAddresses)
                 {
                     if (ua.Address.AddressFamily != AddressFamily.InterNetwork) continue;
                     byte[] b = ua.Address.GetAddressBytes();
                     if (b[0] == 169 && b[1] == 254) continue;
-                    string ip = ua.Address.ToString();
-                    bool isPriv = b[0] == 10 || (b[0] == 192 && b[1] == 168) || (b[0] == 172 && b[1] >= 16 && b[1] <= 31);
-                    (isPriv ? priv : other).Add(ip);
+                    bool priv = b[0] == 10 || (b[0] == 192 && b[1] == 168) || (b[0] == 172 && b[1] >= 16 && b[1] <= 31);
+                    LanAddr a = new LanAddr();
+                    a.Ip = ua.Address.ToString(); a.Name = ni.Name; a.Gw = gw;
+                    a.Wifi = ni.NetworkInterfaceType == NetworkInterfaceType.Wireless80211;
+                    a.Virt = virt || (b[0] == 192 && b[1] == 168 && b[2] == 56) || !priv && false;
+                    all.Add(a);
                 }
             }
         }
         catch (Exception ex) { Log("lan ips: " + ex.Message); }
-        priv.AddRange(other);
-        return priv;
+        all.Sort(delegate (LanAddr x, LanAddr y)
+        {
+            int kx = (x.Virt ? 4 : 0) + (x.Gw ? 0 : 2) + (x.Wifi ? 0 : 1);
+            int ky = (y.Virt ? 4 : 0) + (y.Gw ? 0 : 2) + (y.Wifi ? 0 : 1);
+            return kx.CompareTo(ky);
+        });
+        foreach (LanAddr a in all) Log("lan addr: " + a.Ip + " (" + a.Name + ")" + (a.Virt ? " virtual" : "") + (a.Gw ? " gateway" : ""));
+        return all;
+    }
+
+    // Main address first, then other real adapters; virtual ones only when nothing else exists.
+    private static List<string> LocalIps()
+    {
+        List<LanAddr> all = LanAddrs();
+        List<string> r = new List<string>();
+        foreach (LanAddr a in all) if (!a.Virt) r.Add(a.Ip);
+        if (r.Count == 0) foreach (LanAddr a in all) r.Add(a.Ip);
+        return r;
+    }
+
+    private static bool OnlyVirtualAddrs()
+    {
+        List<LanAddr> all = LanAddrs();
+        if (all.Count == 0) return false;
+        foreach (LanAddr a in all) if (!a.Virt) return false;
+        return true;
+    }
+
+    // Windows Firewall: one allow rule for this exe (any port, so the automatic port can change).
+    // Needs admin, so it asks first and then shows the normal Windows permission prompt (UAC).
+    private static void LanFirewall()
+    {
+        try
+        {
+            string exe = Application.ExecutablePath;
+            string flag = Path.Combine(root, "lanfw.txt");
+            string have = File.Exists(flag) ? File.ReadAllText(flag).Trim() : "";
+            if (have == "ok|" + exe || have == "no|" + exe) return;
+            DialogResult dr = MessageBox.Show("عشان الأجهزة التانية على الراوتر تقدر تفتح التطبيق، ويندوز لازم يسمح للبرنامج ده بالاتصال من الشبكة (جدار الحماية).\n\nأضيف السماح دلوقتي؟ ويندوز هيطلب موافقتك مرة واحدة.",
+                "شبّاك - جدار حماية ويندوز", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1, MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
+            if (dr != DialogResult.Yes) { File.WriteAllText(flag, "no|" + exe); Log("lan firewall: user declined"); return; }
+            string name = "Shubbak LAN " + Cfg("id", "app");
+            string args = "/c \"netsh advfirewall firewall delete rule name=all program=\"" + exe + "\" & netsh advfirewall firewall add rule name=\"" + name +
+                "\" dir=in action=allow program=\"" + exe + "\" enable=yes profile=any protocol=TCP\"";
+            System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo("cmd.exe", args);
+            psi.UseShellExecute = true; psi.Verb = "runas"; psi.WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden;
+            using (System.Diagnostics.Process p = System.Diagnostics.Process.Start(psi))
+            {
+                p.WaitForExit(30000);
+                Log("lan firewall rule: exit " + (p.HasExited ? p.ExitCode.ToString() : "timeout"));
+                if (p.HasExited && p.ExitCode == 0) File.WriteAllText(flag, "ok|" + exe);
+            }
+        }
+        catch (Exception ex) { Log("lan firewall: " + ex.Message); }
     }
 
     // Starts the LAN front door. Returns false (and logs) when it cannot; the app itself keeps working locally.
@@ -68,17 +137,28 @@ internal static partial class BundleProgram
         int.TryParse(Cfg("lanport", "8080"), out p);
         if (p < 1024 || p > 65535) p = 8080;
         TcpListener l = null;
-        for (int i = 0; i < 50 && l == null && p + i <= 65535; i++)
+        bool autoPort = Cfg("lanauto", "1") != "0";
+        for (int i = 0; i < (autoPort ? 50 : 1) && l == null && p + i <= 65535; i++)
         {
             try { l = new TcpListener(IPAddress.Any, p + i); l.Start(128); lanPort = p + i; }
             catch { l = null; }
         }
-        if (l == null)
+        if (l == null && autoPort)
         {
             try { l = new TcpListener(IPAddress.Any, 0); l.Start(128); lanPort = ((IPEndPoint)l.LocalEndpoint).Port; }
             catch { l = null; }
         }
-        if (l == null) { Log("lan: no free port from " + p); return false; }
+        if (l == null)
+        {
+            Log("lan: no free port from " + p);
+            if (!autoPort)
+            {
+                string em = "ما قدرش يشغّل وضع السيرفر: البورت " + p + " مشغول (برنامج تاني بيستخدمه). غيّر رقم البورت أو شغّل «اختيار تلقائي» وقت الإنشاء.\n\nالبرنامج هيشتغل عادي على الجهاز ده بس.";
+                Thread et = new Thread(delegate () { try { System.Windows.Forms.MessageBox.Show(em, "وضع السيرفر", System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Warning, System.Windows.Forms.MessageBoxDefaultButton.Button1, System.Windows.Forms.MessageBoxOptions.RtlReading | System.Windows.Forms.MessageBoxOptions.RightAlign); } catch { } });
+                et.SetApartmentState(ApartmentState.STA); et.IsBackground = true; et.Start();
+            }
+            return false;
+        }
         if (lanPort != p) Log("lan: port " + p + " busy, automatically using " + lanPort);
         lanListener = l;
         Log("lan listening on 0.0.0.0:" + lanPort + (Cfg("lanhash", "") != "" ? " (password)" : " (no password)"));
@@ -102,25 +182,78 @@ internal static partial class BundleProgram
     private static void LanAnnounce()
     {
         if (lanListener == null) return;
-        List<string> ips = LocalIps();
-        string msg;
-        if (ips.Count == 0) msg = "وضع الشبكة المحلية شغال على بورت " + lanPort + " بس مفيش اتصال بشبكة (راوتر) دلوقتي. وصّل الجهاز بالراوتر وافتح البرنامج تاني.";
-        else
-        {
-            StringBuilder b = new StringBuilder("وضع الشبكة المحلية شغال. باقي الأجهزة (عرض من المتصفح بس) تفتح العنوان ده:\n\n");
-            foreach (string ip in ips) b.Append("http://" + ip + ":" + lanPort + "/\n");
-            if (lanPort != ConfiguredLanPort()) b.Append("\n(البورت اللي اخترته كان مشغول، فاتختار بورت فاضي لوحده: " + lanPort + ")\n");
-            b.Append("\nصفحة فيها العنوان وكود QR:\nhttp://" + ips[0] + ":" + lanPort + "/__shubbak/");
-            if (Cfg("lanhash", "") != "") b.Append("\n\n(محتاجين كلمة السر اللي اتحطت وقت الإنشاء)");
-            b.Append("\n\nلو ويندوز سأل عن السماح بالشبكة، اختار السماح (الشبكات الخاصة).\nسيب البرنامج مفتوح على الجهاز ده طول ما الأجهزة التانية شغالة.\nلتغيير الوضع (سيرفر / لوحده): افتح البرنامج وانت ضاغط Ctrl.");
-            msg = b.ToString();
-        }
         Thread t = new Thread(delegate ()
         {
-            try { MessageBox.Show(msg, "شبّاك - الشبكة المحلية", MessageBoxButtons.OK, MessageBoxIcon.Information, MessageBoxDefaultButton.Button1, MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign); } catch { }
+            try { LanFirewall(); } catch { }
+            List<string> ips = LocalIps();
+            string msg;
+            if (ips.Count == 0) msg = "وضع الشبكة المحلية شغال على بورت " + lanPort + " بس مفيش اتصال بشبكة (راوتر) دلوقتي. وصّل الجهاز بالراوتر وافتح البرنامج تاني.";
+            else
+            {
+                StringBuilder b = new StringBuilder("وضع الشبكة المحلية شغال. باقي الأجهزة (عرض من المتصفح بس) تفتح العنوان ده:\n\nhttp://" + ips[0] + ":" + lanPort + "/\n");
+                if (OnlyVirtualAddrs()) b.Append("\nتنبيه: العنوان ده شكله لشبكة افتراضية (VirtualBox أو VMware...) ومش هيفتح من الموبايل. تأكد إن الجهاز متوصل بالراوتر (واي فاي أو كابل).\n");
+                if (ips.Count > 1)
+                {
+                    b.Append("\nلو مفتحش، جرّب عنوان تاني:\n");
+                    for (int i = 1; i < ips.Count; i++) b.Append("http://" + ips[i] + ":" + lanPort + "/\n");
+                }
+                if (lanPort != ConfiguredLanPort()) b.Append("\n(البورت اللي اخترته كان مشغول، فاتختار بورت فاضي لوحده: " + lanPort + ")\n");
+                b.Append("\nصفحة فيها العنوان وكود QR:\nhttp://" + ips[0] + ":" + lanPort + "/__shubbak/");
+                if (Cfg("lanhash", "") != "") b.Append("\n\n(محتاجين كلمة السر اللي اتحطت وقت الإنشاء)");
+                b.Append("\n\nالموبايل لازم يكون على نفس الراوتر (مش بيانات الموبايل). لو الجدار الناري لسه بيمنع، افتح البرنامج وانت ضاغط Ctrl واختار تاني.");
+                b.Append("\nسيب البرنامج مفتوح على الجهاز ده طول ما الأجهزة التانية شغالة.\nلتغيير الوضع (سيرفر / لوحده): افتح البرنامج وانت ضاغط Ctrl.");
+                msg = b.ToString();
+            }
+            try { ShowLanWindow(msg, ips.Count > 0 ? "http://" + ips[0] + ":" + lanPort + "/" : null); } catch (Exception ex) { Log("lan window: " + ex.Message); }
         });
+        t.SetApartmentState(ApartmentState.STA);
         t.IsBackground = true;
         t.Start();
+    }
+
+    private static System.Drawing.Bitmap QrBitmap(string text, int px)
+    {
+        bool[,] m = QrEnc.Encode(text);
+        int n = m.GetLength(0), q = 4, cell = Math.Max(2, px / (n + 2 * q));
+        int side = (n + 2 * q) * cell;
+        System.Drawing.Bitmap bmp = new System.Drawing.Bitmap(side, side);
+        using (System.Drawing.Graphics g = System.Drawing.Graphics.FromImage(bmp))
+        {
+            g.Clear(System.Drawing.Color.White);
+            for (int y = 0; y < n; y++) for (int x = 0; x < n; x++)
+                if (m[y, x]) g.FillRectangle(System.Drawing.Brushes.Black, (x + q) * cell, (y + q) * cell, cell, cell);
+        }
+        return bmp;
+    }
+
+    private static void ShowLanWindow(string msg, string qrUrl)
+    {
+        System.Drawing.Bitmap qr = null;
+        if (qrUrl != null) { try { qr = QrBitmap(qrUrl, 230); } catch (Exception ex) { Log("qr: " + ex.Message); } }
+        using (Form d = new Form())
+        {
+            d.Text = "شبّاك - الشبكة المحلية";
+            d.RightToLeft = RightToLeft.Yes; d.RightToLeftLayout = true;
+            d.StartPosition = FormStartPosition.CenterScreen; d.FormBorderStyle = FormBorderStyle.FixedDialog;
+            d.MaximizeBox = false; d.MinimizeBox = false; d.TopMost = true; d.ShowInTaskbar = true;
+            d.Font = new System.Drawing.Font("Segoe UI", 9.5f);
+            int w = qr != null ? 700 : 470;
+            Label l = new Label(); l.Text = msg; l.AutoSize = false; l.TextAlign = System.Drawing.ContentAlignment.TopRight;
+            l.SetBounds(12, 12, 446, 400);
+            d.Controls.Add(l);
+            int h = 430;
+            if (qr != null)
+            {
+                PictureBox pb = new PictureBox(); pb.Image = qr; pb.SizeMode = PictureBoxSizeMode.AutoSize; pb.Location = new System.Drawing.Point(470 + (220 - qr.Width) / 2 + 0, 20);
+                d.Controls.Add(pb);
+                Label c = new Label(); c.Text = "امسح الكود من كاميرا الموبايل\n(الموبايل على نفس الراوتر)"; c.AutoSize = false; c.TextAlign = System.Drawing.ContentAlignment.TopCenter;
+                c.SetBounds(465, 20 + qr.Height + 8, 230, 44); d.Controls.Add(c);
+            }
+            Button ok = new Button(); ok.Text = "تمام"; ok.SetBounds(w / 2 - 50, h - 44, 100, 30); ok.DialogResult = DialogResult.OK;
+            d.Controls.Add(ok); d.AcceptButton = ok;
+            d.ClientSize = new System.Drawing.Size(w, h);
+            d.ShowDialog();
+        }
     }
 
     private static void LanSend(Stream s, int code, string reason, string ctype, byte[] body, string extraHeaders)
@@ -159,7 +292,7 @@ internal static partial class BundleProgram
         List<string> ips = LocalIps();
         StringBuilder b = new StringBuilder("<h1>التطبيق على الشبكة المحلية</h1><p class=\"m\">افتح العنوان ده في متصفح أي جهاز على نفس الراوتر. كل الأجهزة على نفس البيانات.</p>");
         string first = null;
-        foreach (string ip in ips) { string u = "http://" + ip + ":" + lanPort + "/"; if (first == null) first = u; b.Append("<p><a href=\"" + u + "\"><code>" + u + "</code></a></p>"); }
+        foreach (string ip in ips) { string u = "http://" + ip + ":" + lanPort + "/"; if (first == null) { first = u; b.Append("<p><a href=\"" + u + "\"><code>" + u + "</code></a></p>"); } else { if (ips.IndexOf(ip) == 1) b.Append("<p class=\"m\">لو مفتحش، جرّب:</p>"); b.Append("<p><a href=\"" + u + "\"><code>" + u + "</code></a></p>"); } }
         if (first == null) b.Append("<p class=\"e\">مفيش عنوان شبكة متاح دلوقتي.</p>");
         else b.Append("<div id=\"qr\" style=\"background:#fff;padding:10px;border-radius:8px;display:inline-block\"></div><p class=\"m\">امسح الكود من الموبايل (كاميرا الموبايل).</p>" +
             "<script src=\"/__shubbak/qr.js\"></script><script>try{var q=qrcode(0,'M');q.addData(" + "'" + first + "'" + ");q.make();document.getElementById('qr').innerHTML=q.createSvgTag(5,0);}catch(e){}</script>");
@@ -340,6 +473,7 @@ internal static partial class BundleProgram
             d.ShowDialog();
             remember = cb.Checked;
         }
+        try { File.Delete(Path.Combine(root, "lanfw.txt")); } catch { }
         if (pick == 0) { Log("lan mode dialog closed, standalone this time"); return false; }
         if (remember) { try { File.WriteAllText(f, pick == 1 ? "server" : "alone"); } catch { } }
         Log("lan mode chosen: " + (pick == 1 ? "server" : "alone") + (remember ? " (saved)" : ""));

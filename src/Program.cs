@@ -607,9 +607,10 @@ internal sealed class BuilderForm : Form
     private readonly Panel pageLic;
     private readonly NavButton navLic;
     private CheckBox licEnable, licDesk, licMenu, licUninst, embedBrowser, lanCheck;
-    private NumericUpDown lanPortBox; private TextBox lanPassBox;
+    private NumericUpDown lanPortBox; private CheckBox lanAutoCheck; private TextBox lanPassBox;
     private CardPanel licCard, setCard;
     private Panel licHost; private SkinScroll licScrollBar;
+    private Panel buildHost; private SkinScroll buildScroll;
     private Panel wizBar; private Button wizNext, wizBack; private Label wizHint; private int curStep;
     private Button licHelpBtn, licSaveBtn; private ProgBar progBar; private Label licDevLabel, licModeLabel, licNoteOffline, licNoteServer, licAfterLabel, licNameLabel;
     private TextBox licAfterUrl, licAfterMsg, licAfterHtml;
@@ -620,7 +621,7 @@ internal sealed class BuilderForm : Form
     private TextBox licUrl, licSetupName;
 
     private readonly Label versionHint;
-    public const string ProgramVersion = "10.10.2";
+    public const string ProgramVersion = "10.10.3";
     private readonly TextBox logoUrlBox;
     private readonly TextBox introUrlBox;
     private readonly SkinSpin secondsBox;
@@ -1168,7 +1169,13 @@ internal sealed class BuilderForm : Form
         LayoutLic();
 
         // ----- page: build -----
-        AddHeader(pageBuild, "إنشاء البرنامج", "راجع اختياراتك، وبعدين اضغط زر الإنشاء واختار مكان حفظ ملف الـ EXE.", "الخطوة 7");
+        buildHost = new Panel(); buildHost.BackColor = Color.Transparent; buildHost.Width = 708; buildHost.Height = 840;
+        pageBuild.Controls.Add(buildHost);
+        buildScroll = new SkinScroll(); buildScroll.Visible = false; pageBuild.Controls.Add(buildScroll); buildScroll.BringToFront();
+        buildScroll.Scrolled += delegate { CenterBuild(); };
+        pageBuild.Resize += delegate { UpdateBuildScroll(); };
+        Application.AddMessageFilter(new BuildWheel(this));
+        AddHeader(buildHost, "إنشاء البرنامج", "راجع اختياراتك، وبعدين اضغط زر الإنشاء واختار مكان حفظ ملف الـ EXE.", "الخطوة 7");
 
         CardPanel sumCard = new CardPanel();
         sumCard.SetBounds(0, 66, 708, 346);
@@ -1213,27 +1220,39 @@ internal sealed class BuilderForm : Form
         embedBrowser = new SkinCheck(); embedBrowser.Text = "ضمّن متصفح جوه البرنامج (لويندوز 7 وأجهزة من غير متصفح) - بيزوّد حوالي 85 ميجا";
         embedBrowser.ForeColor = Theme.Text; embedBrowser.RightToLeft = RightToLeft.Yes; embedBrowser.SetBounds(200, 336, 500, 22); embedBrowser.Checked = false;
         sumCard.Controls.Add(embedBrowser);
-        lanCheck = new SkinCheck(); lanCheck.Text = "وضع الشبكة المحلية: وقت فتح البرنامج يسأل (سيرفر / لوحده). في السيرفر باقي الأجهزة تشوف التطبيق من المتصفح";
-        lanCheck.ForeColor = Theme.Text; lanCheck.RightToLeft = RightToLeft.Yes; lanCheck.SetBounds(14, 364, 680, 22); lanCheck.Checked = false;
-        sumCard.Controls.Add(lanCheck);
-        Label lanPassLbl = MakeLabel("كلمة سر للأجهزة التانية (اختياري)", 8.5f, FontStyle.Regular, Theme.Muted, new Point(14, 396));
-        lanPassLbl.AutoSize = false; lanPassLbl.SetBounds(400, 396, 294, 20); lanPassLbl.TextAlign = ContentAlignment.MiddleRight;
-        sumCard.Controls.Add(lanPassLbl);
-        lanPassBox = new TextBox(); lanPassBox.SetBounds(250, 394, 140, 24); lanPassBox.RightToLeft = RightToLeft.No; lanPassBox.BorderStyle = BorderStyle.FixedSingle;
+        sumCard.Height = 362;
+        buildHost.Controls.Add(sumCard);
+        CardPanel serverCard = new CardPanel();
+        serverCard.SetBounds(0, 440, 708, 168);
+        Label srvTitle = MakeLabel("وضع السيرفر", 10f, FontStyle.Bold, Theme.Text, new Point(0, 12));
+        srvTitle.Location = new Point(Math.Max(14, 708 - 14 - TextWidth("وضع السيرفر", srvTitle.Font)), 12);
+        serverCard.Controls.Add(srvTitle);
+        lanCheck = new SkinCheck(); lanCheck.Text = "تشغيل وضع السيرفر (الشبكة المحلية)";
+        lanCheck.ForeColor = Theme.Text; lanCheck.RightToLeft = RightToLeft.Yes; lanCheck.SetBounds(14, 40, 680, 22); lanCheck.Checked = false;
+        serverCard.Controls.Add(lanCheck);
+        Label lanDesc = MakeLabel("باقي الأجهزة على نفس الراوتر تشوف التطبيق من المتصفح بس، كلها على نفس البيانات. وقت فتح البرنامج بيسأل: سيرفر أو لوحده. لو البورت مشغول بيختار بورت فاضي لوحده، والعنوان وكود QR بيظهروا في نافذة البداية.", 8.25f, FontStyle.Regular, Theme.Muted, new Point(14, 66));
+        lanDesc.AutoSize = false; lanDesc.SetBounds(14, 66, 680, 36); lanDesc.TextAlign = ContentAlignment.TopRight;
+        serverCard.Controls.Add(lanDesc);
+        Label lanPassLbl = MakeLabel("كلمة سر للأجهزة التانية (اختياري)", 8.5f, FontStyle.Regular, Theme.Muted, new Point(14, 118));
+        lanPassLbl.AutoSize = false; lanPassLbl.SetBounds(420, 118, 274, 20); lanPassLbl.TextAlign = ContentAlignment.MiddleRight;
+        serverCard.Controls.Add(lanPassLbl);
+        lanPassBox = new TextBox(); lanPassBox.SetBounds(270, 116, 140, 24); lanPassBox.RightToLeft = RightToLeft.No; lanPassBox.BorderStyle = BorderStyle.FixedSingle;
         lanPassBox.BackColor = Theme.Field; lanPassBox.ForeColor = Theme.Text; lanPassBox.Font = new Font("Segoe UI", 10f); lanPassBox.UseSystemPasswordChar = true; lanPassBox.Enabled = false;
-        sumCard.Controls.Add(lanPassBox);
-        Label lanPortLbl = MakeLabel("البورت", 8.5f, FontStyle.Regular, Theme.Muted, new Point(14, 382));
-        lanPortLbl.AutoSize = false; lanPortLbl.SetBounds(180, 396, 60, 20); lanPortLbl.TextAlign = ContentAlignment.MiddleRight;
-        sumCard.Controls.Add(lanPortLbl);
-        lanPortBox = new NumericUpDown(); lanPortBox.SetBounds(100, 394, 75, 24); lanPortBox.Minimum = 1024; lanPortBox.Maximum = 65535; lanPortBox.Value = 8080;
+        serverCard.Controls.Add(lanPassBox);
+        Label lanPortLbl = MakeLabel("البورت (تلقائي لو مشغول)", 8.5f, FontStyle.Regular, Theme.Muted, new Point(14, 118));
+        lanPortLbl.Text = "البورت"; lanPortLbl.AutoSize = false; lanPortLbl.SetBounds(212, 118, 50, 20); lanPortLbl.TextAlign = ContentAlignment.MiddleRight;
+        serverCard.Controls.Add(lanPortLbl);
+        lanPortBox = new NumericUpDown(); lanPortBox.SetBounds(14, 116, 66, 24); lanPortBox.Minimum = 1024; lanPortBox.Maximum = 65535; lanPortBox.Value = 8080;
         lanPortBox.BackColor = Theme.Field; lanPortBox.ForeColor = Theme.Text; lanPortBox.Enabled = false;
-        sumCard.Controls.Add(lanPortBox);
-        lanCheck.CheckedChanged += delegate { lanPassBox.Enabled = lanCheck.Checked; lanPortBox.Enabled = lanCheck.Checked; };
-        sumCard.Height = 432;
-        pageBuild.Controls.Add(sumCard);
+        serverCard.Controls.Add(lanPortBox);
+        lanAutoCheck = new SkinCheck(); lanAutoCheck.Text = "اختيار تلقائي"; lanAutoCheck.ForeColor = Theme.Text; lanAutoCheck.RightToLeft = RightToLeft.Yes;
+        lanAutoCheck.SetBounds(84, 116, 124, 24); lanAutoCheck.Checked = true; lanAutoCheck.Enabled = false;
+        serverCard.Controls.Add(lanAutoCheck);
+        lanCheck.CheckedChanged += delegate { lanPassBox.Enabled = lanCheck.Checked; lanPortBox.Enabled = lanCheck.Checked; lanAutoCheck.Enabled = lanCheck.Checked; };
+        buildHost.Controls.Add(serverCard);
 
         CardPanel buildCard = new CardPanel();
-        buildCard.SetBounds(0, 512, 708, 160);
+        buildCard.SetBounds(0, 620, 708, 176);
         buildCard.Paint += delegate(object s, PaintEventArgs e)
         {
             try
@@ -1288,13 +1307,13 @@ internal sealed class BuilderForm : Form
         progBar = new ProgBar(); progBar.SetBounds(16, 76, 660, 22); buildCard.Controls.Add(progBar);
         statusLabel = MakeLabel("كل حاجة جاهزة - البرنامج هيتعمل كملف EXE واحد في المكان اللي هتختاره.", 9f, FontStyle.Regular, Theme.Green, new Point(16, 106));
         statusLabel.AutoSize = false;
-        statusLabel.Size = new Size(660, 40);
+        statusLabel.Size = new Size(660, 60);
         statusLabel.TextAlign = ContentAlignment.MiddleCenter;
         buildCard.Controls.Add(buildButton);
         buildCard.Controls.Add(statusLabel);
-        pageBuild.Controls.Add(buildCard);
+        buildHost.Controls.Add(buildCard);
 
-        AddFoot(pageBuild, "بيشتغل على ويندوز 7/10/11 من غير برامج إضافية، وبيفتح الموقع في نافذة لوحده.", 596);
+        AddFoot(buildHost, "بيشتغل على ويندوز 7/10/11 من غير برامج إضافية، وبيفتح الموقع في نافذة لوحده.", 810);
 
         content.Controls.Add(pageType);
         content.Controls.Add(pageEngine);
@@ -1440,7 +1459,7 @@ internal sealed class BuilderForm : Form
             navSplash.ActiveItem = idx == 4;
             navBuild.ActiveItem = idx == 5;
             RefreshNav(); UpdateWizBar();
-            if (idx == 5) RefreshSummary();
+            if (idx == 5) { RefreshSummary(); UpdateBuildScroll(); }
         }
         catch { }
     }
@@ -1725,7 +1744,7 @@ internal sealed class BuilderForm : Form
 
     private Panel[] AllPages()
     {
-        return new Panel[] { pageType, pageSite, pageEngine, pageLogo, pageSplash, pageBuild };
+        return new Panel[] { pageType, pageSite, pageEngine, pageLogo, pageSplash };
     }
 
     private void CaptureBase(Panel page)
@@ -2262,6 +2281,50 @@ internal sealed class BuilderForm : Form
 
 
 
+    private void CenterBuild()
+    {
+        try
+        {
+            int y = Math.Max(24, (pageBuild.ClientSize.Height - buildHost.Height) / 2) - (buildScroll != null ? buildScroll.Position : 0);
+            buildHost.Location = new Point(Math.Max(0, (pageBuild.ClientSize.Width - 708) / 2), y);
+        }
+        catch { }
+    }
+
+    private void UpdateBuildScroll()
+    {
+        try
+        {
+            if (buildScroll == null) return;
+            buildScroll.SetBounds(2, 6, 12, Math.Max(20, pageBuild.ClientSize.Height - 12));
+            int content = buildHost.Height + 48;
+            buildScroll.SetRange(content - pageBuild.ClientSize.Height, pageBuild.ClientSize.Height);
+            CenterBuild();
+        }
+        catch { }
+    }
+
+    private sealed class BuildWheel : IMessageFilter
+    {
+        private readonly BuilderForm f;
+        public BuildWheel(BuilderForm form) { f = form; }
+        public bool PreFilterMessage(ref Message m)
+        {
+            if (m.Msg != 0x20A || f.pageBuild == null || !f.pageBuild.Visible || f.buildScroll == null || !f.buildScroll.Visible) return false;
+            try
+            {
+                Point pt = f.pageBuild.PointToClient(Cursor.Position);
+                if (!f.pageBuild.ClientRectangle.Contains(pt)) return false;
+                Control under = Control.FromHandle(m.HWnd);
+                if (under is SkinSpin || under is SkinCombo) return false;
+                int delta = (short)(((long)m.WParam >> 16) & 0xFFFF);
+                f.buildScroll.Position = f.buildScroll.Position - Math.Sign(delta) * 60;
+                return true;
+            }
+            catch { return false; }
+        }
+    }
+
     private void CenterLic()
     {
         try { licHost.Location = new Point(Math.Max(0, (pageLic.ClientSize.Width - 708) / 2), 24 - (licScrollBar != null ? licScrollBar.Position : 0)); } catch { }
@@ -2533,7 +2596,7 @@ echo ""ok=1
             string licCfgText = BuildLicenseCfg(null);
             if (lanCheck != null && lanCheck.Checked)
             {
-                licCfgText += "lan=1\r\nlanport=" + (int)lanPortBox.Value + "\r\n";
+                licCfgText += "lan=1\r\nlanport=" + (int)lanPortBox.Value + "\r\nlanauto=" + (lanAutoCheck.Checked ? "1" : "0") + "\r\n";
                 if (lanPassBox.Text.Length > 0)
                 {
                     using (System.Security.Cryptography.SHA256 sh = System.Security.Cryptography.SHA256.Create())

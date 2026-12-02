@@ -103,3 +103,8 @@
 - `build.sh` — طريقة البناء (Roslyn + .NET Framework 4.8 reference assemblies).
 - `tools/` — أدوات اختبار: `V9Test.cs` (فحص الاكتشاف + معلومات الملف + إفلات حقيقي)،
   `verdump.py` (قراءة VERSIONINFO)، `pedump.py` (قراءة موارد الـ PE).
+
+## v10.10.3
+- Server mode (LAN) in its own section with on/off switch, password, port, auto-select toggle.
+- Step 7 scrolls on small screens; status text no longer clipped.
+- Real LAN IP first (virtual adapters last), QR in startup window, firewall rule help.
