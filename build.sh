@@ -20,5 +20,5 @@ $DOTNET $CSC $COMMON -target:winexe $REFS $GUI \
   -resource:out/BundleApp.exe,BundleApp.exe -resource:out/SetupApp.exe,SetupApp.exe \
   -resource:build/shubbak.ico,shubbak.ico \
   -resource:android/embed/link.apk,tpl.link.apk -resource:android/embed/link.aab,tpl.link.aab -resource:android/embed/static.apk,tpl.static.apk -resource:android/embed/static.aab,tpl.static.aab \
-  -out:out/Shubbak-v10.10.3.exe src/Program.cs src/LogoEditor.cs src/BuildCore.cs src/ImageLoader.cs src/BundleBuild.cs src/Runtimes.cs src/ConfigRewrite.cs src/DropKit.cs src/AutoDetect.cs src/VersionRes.cs src/ServerGuide.cs src/Skin.cs src/AssetBundler.cs src/AndroidBuild.cs src/AndroidPack.cs src/AndroidForm.cs src/PhpScan.cs
+  -out:out/Shubbak-v10.10.4.exe src/Program.cs src/LogoEditor.cs src/BuildCore.cs src/ImageLoader.cs src/BundleBuild.cs src/Runtimes.cs src/ConfigRewrite.cs src/DropKit.cs src/AutoDetect.cs src/VersionRes.cs src/ServerGuide.cs src/Skin.cs src/AssetBundler.cs src/AndroidBuild.cs src/AndroidPack.cs src/AndroidForm.cs src/PhpScan.cs
 ls -la out/

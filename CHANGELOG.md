@@ -108,3 +108,6 @@
 - Server mode (LAN) in its own section with on/off switch, password, port, auto-select toggle.
 - Step 7 scrolls on small screens; status text no longer clipped.
 - Real LAN IP first (virtual adapters last), QR in startup window, firewall rule help.
+
+## v10.10.4
+- Server mode is its own wizard step (7) before Create (8); summary shows it.
