@@ -620,7 +620,7 @@ internal sealed class BuilderForm : Form
     private TextBox licUrl, licSetupName;
 
     private readonly Label versionHint;
-    public const string ProgramVersion = "10.10.1";
+    public const string ProgramVersion = "10.10.2";
     private readonly TextBox logoUrlBox;
     private readonly TextBox introUrlBox;
     private readonly SkinSpin secondsBox;
@@ -2488,6 +2488,12 @@ echo ""ok=1
                 }
                 if (licAfterKind.SelectedIndex == 0 && licAfterUrl.Text.Trim().Length == 0) { Status("اكتب الرابط اللي يفتح بعد انتهاء الاشتراك (مثال: https://yoursite.com/renew) في صفحة الاشتراك.", false); ShowSection(6); return; }
                 if (licAfterKind.SelectedIndex == 2 && licAfterMsg.Text.Trim().Length == 0) { Status("اكتب رسالة انتهاء الاشتراك في صفحة الاشتراك.", false); ShowSection(6); return; }
+            }
+            if (php && phpVersion.StartsWith("7."))
+            {
+                string p8 = PhpScan.FindPhp8Only(folder);
+                if (p8 != null && MessageBox.Show("المشروع شكله بيستعمل كود PHP 8 (" + p8 + ") وإنت مختار محرك PHP " + phpVersion + ". على النسخة دي هيطلع خطأ 500 أو Parse error.\n\nالأفضل ترجع لصفحة المحرك وتختار PHP 8.2 (مش بيشتغل على ويندوز 7).\n\nتكمل بـ PHP " + phpVersion + " برضه؟", "شبّاك - نسخة PHP", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2, MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign) != DialogResult.Yes)
+                { Status("غيّر محرك PHP لـ 8.2 من صفحة المحرك وادوس إنشاء تاني.", false); ShowSection(2); return; }
             }
             string suggested = new DirectoryInfo(folder).Name;
             if (suggested.Length == 0) suggested = "app";
