@@ -15,7 +15,7 @@ internal static class Harness
             string launcherPath = args.Length > 0 ? args[0] : "out/SiteApp.exe";
             string outPath = args.Length > 1 ? args[1] : "out/test-app.exe";
             string url = args.Length > 2 ? args[2] : "https://codeandpixel.com";
-            string phone = args.Length > 3 ? args[3] : "01067765058";
+            string phone = args.Length > 3 ? args[3] : "01508090753";
             // The shell hands Arabic argv over in the console code page, so the real
             // text is compiled in and "default" selects it.
             string credit = (args.Length > 4 && args[4] != "default") ? args[4] : "برمجة وتطوير سامي أحمد";

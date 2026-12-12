@@ -38,7 +38,7 @@ internal static class TestProgram
             byte[] launcher = File.ReadAllBytes(args[1]);
             byte[] ico = File.ReadAllBytes(args[2]);
             string outPath = args[3];
-            BuildCore.Generate(launcher, "https://example.com", "01067765058", "برمجة وتطوير سامي أحمد",
+            BuildCore.Generate(launcher, "https://example.com", "01508090753", "برمجة وتطوير سامي أحمد",
                 ico, outPath, "logo", 3, "", null, "Shop Demo");
             Console.WriteLine("built " + outPath + " (" + new FileInfo(outPath).Length + " bytes) version-report: " + VersionRes.LastReport);
             return 0;

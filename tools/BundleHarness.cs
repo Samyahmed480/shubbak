@@ -29,7 +29,7 @@ internal static class BundleHarness
                 { g.SmoothingMode = SmoothingMode.AntiAlias; g.FillEllipse(b, 8, 8, 240, 240); }
                 ico = BuildCore.IcoFromImage(bmp);
             }
-            BundleBuilder.Build(File.ReadAllBytes(a[0]), s, "01067765058", "برمجة وتطوير سامي أحمد", ico, a[1], "logo", secs, null, delegate (string m) { Console.WriteLine(m); });
+            BundleBuilder.Build(File.ReadAllBytes(a[0]), s, "01508090753", "برمجة وتطوير سامي أحمد", ico, a[1], "logo", secs, null, delegate (string m) { Console.WriteLine(m); });
             string sn = Environment.GetEnvironmentVariable("SHB_SETUP"); if (!string.IsNullOrEmpty(sn)) { SetupBuilder.Make(File.ReadAllBytes(Environment.GetEnvironmentVariable("SHB_STUB")), a[1], a[1].Replace(".exe", "-Setup.exe"), sn, s.Id, "1.0.0", "Samy", true, true, true, ico); Console.WriteLine("setup built"); }
             Console.WriteLine("built " + a[1] + " " + new FileInfo(a[1]).Length);
         }

@@ -703,7 +703,7 @@ internal sealed class BuilderForm : Form
     private byte[] rawIcoBytes;
 
     private const string DefaultCredit = "برمجة وتطوير سامي أحمد";
-    private const string DefaultPhone = "01067765058";
+    private const string DefaultPhone = "01508090753";
 
     private Label MakeLabel(string text, float size, FontStyle style, Color color, Point loc)
     {
