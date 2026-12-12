@@ -33,6 +33,14 @@ python3 android/gen.py --template --kind php --input DIR --dump x.sql --name SHU
 ```
 وده محتاج Android SDK build-tools و JDK 17 و bundletool. تطبيق الأندرويد بيستخدم ملفات PHP و MariaDB مبنية لأندرويد (من حزم Termux) في `jni/<abi>` ولازم تتجهّز بنفسك.
 
+### نسخة لينكس (أوبونتو)
+فيه نسخة من شبّاك بتشتغل على أوبونتو 22.04 و24.04، وتطلّع نفس ملف الـ EXE بتاع ويندوز. المصدر في `linux/`، والحزمة الجاهزة `.deb` بتتثبّت بالأمر:
+```
+sudo apt install ./Shubbak_10.10.4_amd64.deb
+shubbak
+```
+النسخة دي مدمجة (مش محتاجة تثبيت .NET) وبتحوّل الرابط والمجلدات ومشاريع PHP، لكنها لسه من غير مخرجات APK/AAB ومن غير نظام الاشتراك.
+
 ### مكوّنات الأندرويد
 المصدر في `android/tpl` (خدمة Foreground تشغّل `php -S` و `mariadbd` على unix socket بس، وبيانات المشروع ما بتتمسحش في التحديث). التعبئة والتوقيع بدون Java في `src/AndroidPack.cs` و `src/AndroidBuild.cs`.
 
@@ -69,6 +77,14 @@ The Android templates (`android/embed/*` and the PHP template parts) are build o
 python3 android/gen.py --template --kind php --input DIR --dump x.sql --name SHUBBAK_APP_NAME --package com.shubbak.tpl --out OUT
 ```
 This needs the Android SDK build-tools, JDK 17 and bundletool. The Android PHP/MariaDB binaries (Termux builds) go in `jni/<abi>` and you have to prepare them yourself.
+
+### Linux (Ubuntu) version
+Shubbak also runs on Ubuntu 22.04 and 24.04 and produces the same Windows EXE. Source is in `linux/`; the ready package installs with:
+```
+sudo apt install ./Shubbak_10.10.4_amd64.deb
+shubbak
+```
+It is self-contained (no .NET install needed) and covers link, HTML folder and PHP projects. APK/AAB output and the licence mode are not in the Linux build yet.
 
 ### Android parts
 Template source is in `android/tpl`: a foreground service runs `php -S` and `mariadbd` on a unix socket only, and project data is kept across updates. Offline patching and signing (no Java needed) is in `src/AndroidPack.cs` and `src/AndroidBuild.cs`.

@@ -16,3 +16,12 @@ runtimes/
 uploads/
 _work/
 !android/tpl/php/mariadb_share/*.sql
+
+# linux build artifacts
+linux/.ref/
+linux/build/
+linux/out/
+linux/app/bin/
+linux/app/obj/
+linux/app/.avalonia-build-tasks/
+linux/app/Res/*.exe
