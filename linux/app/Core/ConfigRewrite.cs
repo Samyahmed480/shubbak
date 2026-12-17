@@ -12,6 +12,10 @@ internal sealed class ConfigRewriter
     private readonly string host, dbName, dbUser, dbPass;
     public readonly List<string> Changes = new List<string>();
     public bool ChangedName;
+    // True when the project's own config carries a DB name, even when that value already equals ours.
+    // BundleBuilder gates its abort on this: the GUI fills its boxes from the project's config file,
+    // so a normal project produces zero changes and must still build.
+    public bool SawDbName;
     public int FilesChanged;
     private string curFile;
 
@@ -63,6 +67,9 @@ internal sealed class ConfigRewriter
         Changes.Add(curFile + ": " + what + " " + Label(kind) + "  " + o + " ← " + n);
     }
 
+    // Records that a DB-name setting was seen, whether or not it needed rewriting.
+    private void MarkName(string kind) { if (kind == "name") SawDbName = true; }
+
     // Returns new bytes, or null if the file needs no change / is not a candidate.
     public byte[] Process(string rel, byte[] data)
     {
@@ -98,6 +105,7 @@ internal sealed class ConfigRewriter
         {
             string key = m.Groups[2].Value.ToUpperInvariant();
             string kind = key.Contains("HOST") ? "host" : (key.Contains("PASS") ? "pass" : (key.Contains("USER") ? "user" : "name"));
+            MarkName(kind);
             string old = m.Groups[4].Value.Trim().Trim('"', '\'');
             string nv = ValueFor(kind);
             if (old == nv) return m.Value;
@@ -120,6 +128,7 @@ internal sealed class ConfigRewriter
             if (c.Contains("PORT") || c.Contains("CHARSET") || c.Contains("COLLATE") || c.Contains("TYPE") || c.Contains("PREFIX") || c.Contains("DRIVER")) return m.Value;
             string kind = (c.Contains("PASS") || c.Contains("PWD")) ? "pass" : c.Contains("USER") ? "user" : (c.Contains("HOST") || c.Contains("SERVER")) ? "host" : (c.Contains("NAME") || c.Contains("DATABASE")) ? "name" : null;
             if (kind == null) return m.Value;
+            MarkName(kind);
             string nv = ValueFor(kind);
             if (m.Groups[6].Value == nv) return m.Value;
             Note(kind, m.Groups[6].Value, nv, "define(" + m.Groups[3].Value + ")");
@@ -140,6 +149,7 @@ internal sealed class ConfigRewriter
                 // In a file that looks like configuration, plain names like $user are trusted even
                 // without a connection call in the same file.
                 if (generic && !hasConn && !configName) return m.Value;
+                MarkName(kind);
                 string old = m.Groups[5].Value;
                 if (!Plain(old)) return m.Value;
                 string nv = ValueFor(kind);
@@ -157,6 +167,7 @@ internal sealed class ConfigRewriter
                 string old = m.Groups[5].Value;
                 if (!Plain(old)) return m.Value;
                 if ((key == "name" || key == "db") && !configName) return m.Value;
+                MarkName(kind);
                 string nv = ValueFor(kind);
                 if (old == nv) return m.Value;
                 Note(kind, old, nv, "'" + m.Groups[2].Value + "' =>");
@@ -175,6 +186,7 @@ internal sealed class ConfigRewriter
             });
             nd = Regex.Replace(nd, @"(dbname=)([^;]*)", delegate (Match h)
             {
+                SawDbName = true;
                 if (!Plain(h.Groups[2].Value) || h.Groups[2].Value == dbName) return h.Value;
                 Note("name", h.Groups[2].Value, dbName, "DSN"); return h.Groups[1].Value + dbName;
             });
@@ -221,6 +233,7 @@ internal sealed class ConfigRewriter
                 string raw = t.Substring(s, e - s);
                 string kind = a < kinds.Length ? kinds[a] : null;
                 Match lit = Regex.Match(raw, @"^(\s*)(['""])((?:(?!\2).)*)\2(\s*)$", RegexOptions.Singleline);
+                if (kind == "name" && lit.Success) SawDbName = true;
                 if (kind != null && lit.Success && Plain(lit.Groups[3].Value))
                 {
                     string nv = ValueFor(kind);
@@ -240,4 +253,3 @@ internal sealed class ConfigRewriter
         return sb.ToString();
     }
 }
-
