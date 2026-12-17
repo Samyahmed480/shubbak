@@ -9,7 +9,7 @@ The Ubuntu version of Shubbak. Same idea as the Windows builder: give it a site 
 الحزمة الجاهزة (`.deb`) هي الطريقة العادية:
 
 ```
-sudo apt install ./Shubbak_10.10.4_amd64.deb
+sudo apt install ./Shubbak_10.10.5_amd64.deb
 shubbak
 ```
 
@@ -54,5 +54,6 @@ If it cannot find the database name, the build **stops** with an error instead o
 
 ## اللي لسه مش موجود | Not there yet
 
-* APK / AAB output. The Android templates are build artifacts (see the main README) and are not part of this port yet.
-* The owner/licence mode from the Windows build (v10.10.5 and later).
+* **تصدير أندرويد (APK / AAB) على ويندوز بس دلوقتي.** نسخة أوبونتو بتطلّع ملف EXE ويندوز بس، ومفيش فيها تصدير APK ولا AAB خالص.
+  **Android export (APK / AAB) is Windows-only for now.** The Ubuntu build produces the Windows EXE only; it cannot make an APK or an AAB.
+* The owner/licence (subscription) mode from the Windows build is not in the Linux port yet.
