@@ -5,19 +5,19 @@
 
 **شبّاك** بيحوّل موقعك لبرنامج ويندوز EXE واحد، والبرنامج نفسه بيشتغل على ويندوز وأوبونتو.
 
-## التحميل (v10.10.4)
+## التحميل (v10.10.5)
 
 | النسخة | الملف | الحجم |
 |---|---|---|
-| ويندوز 7 فما فوق | [Shubbak-v10.10.4.exe](https://github.com/Samyahmed480/shubbak/releases/download/v10.10.4/Shubbak-v10.10.4.exe) | 496 KB |
-| أوبونتو 22.04 و24.04 (amd64) | [Shubbak_10.10.4_amd64.deb](https://github.com/Samyahmed480/shubbak/releases/download/v10.10.4/Shubbak_10.10.4_amd64.deb) | 12.3 MB |
-| السورس كود | [v10.10.4.zip](https://github.com/Samyahmed480/shubbak/archive/refs/tags/v10.10.4.zip) | 597 KB |
+| ويندوز 7 فما فوق | [Shubbak-v10.10.5.exe](https://github.com/Samyahmed480/shubbak/releases/download/v10.10.5/Shubbak-v10.10.5.exe) | 496 KB |
+| أوبونتو 22.04 و24.04 (amd64) | [Shubbak_10.10.5_amd64.deb](https://github.com/Samyahmed480/shubbak/releases/download/v10.10.5/Shubbak_10.10.5_amd64.deb) | 12.3 MB |
+| السورس كود | [v10.10.5.zip](https://github.com/Samyahmed480/shubbak/archive/refs/tags/v10.10.5.zip) | — |
 
 نسخة ويندوز: نزّل الملف ودوس عليه واشتغل. محتاج .NET Framework 4.8، وده موجود أصلاً في ويندوز 10 و11.
 
 نسخة أوبونتو:
 ```
-sudo apt install ./Shubbak_10.10.4_amd64.deb
+sudo apt install ./Shubbak_10.10.5_amd64.deb
 shubbak
 ```
 
@@ -61,10 +61,10 @@ python3 android/gen.py --template --kind php --input DIR --dump x.sql --name SHU
 ### نسخة لينكس (أوبونتو)
 فيه نسخة من شبّاك بتشتغل على أوبونتو 22.04 و24.04، وتطلّع نفس ملف الـ EXE بتاع ويندوز. المصدر في `linux/`، والحزمة الجاهزة `.deb` بتتثبّت بالأمر:
 ```
-sudo apt install ./Shubbak_10.10.4_amd64.deb
+sudo apt install ./Shubbak_10.10.5_amd64.deb
 shubbak
 ```
-النسخة دي مدمجة (مش محتاجة تثبيت .NET) وبتحوّل الرابط والمجلدات ومشاريع PHP، لكنها لسه من غير مخرجات APK/AAB ومن غير نظام الاشتراك.
+النسخة دي مدمجة (مش محتاجة تثبيت .NET) وبتحوّل الرابط والمجلدات ومشاريع PHP. **تصدير أندرويد (APK/AAB) على ويندوز بس دلوقتي**، ونسخة أوبونتو بتطلّع ملف EXE ويندوز بس. نظام الاشتراك كمان مش موجود فيها لسه.
 
 ### مكوّنات الأندرويد
 المصدر في `android/tpl` (خدمة Foreground تشغّل `php -S` و `mariadbd` على unix socket بس، وبيانات المشروع ما بتتمسحش في التحديث). التعبئة والتوقيع بدون Java في `src/AndroidPack.cs` و `src/AndroidBuild.cs`.
@@ -106,10 +106,10 @@ This needs the Android SDK build-tools, JDK 17 and bundletool. The Android PHP/M
 ### Linux (Ubuntu) version
 Shubbak also runs on Ubuntu 22.04 and 24.04 and produces the same Windows EXE. Source is in `linux/`; the ready package installs with:
 ```
-sudo apt install ./Shubbak_10.10.4_amd64.deb
+sudo apt install ./Shubbak_10.10.5_amd64.deb
 shubbak
 ```
-It is self-contained (no .NET install needed) and covers link, HTML folder and PHP projects. APK/AAB output and the licence mode are not in the Linux build yet.
+It is self-contained (no .NET install needed) and covers link, HTML folder and PHP projects. **Android export (APK/AAB) is Windows-only for now**: the Ubuntu build produces the Windows EXE only. The licence mode is not in the Linux build yet either.
 
 ### Android parts
 Template source is in `android/tpl`: a foreground service runs `php -S` and `mariadbd` on a unix socket only, and project data is kept across updates. Offline patching and signing (no Java needed) is in `src/AndroidPack.cs` and `src/AndroidBuild.cs`.

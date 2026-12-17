@@ -111,3 +111,9 @@
 
 ## v10.10.4
 - Server mode is its own wizard step (7) before Create (8); summary shows it.
+
+## v10.10.5
+- **Ubuntu build fixed:** the GUI threw "Call from invalid thread" on every folder build and never produced an EXE, because StartBuild read the DB text boxes inside Task.Run. The values are captured before the background work starts now.
+- **PHP projects build again:** the build used to stop whenever the project's own DB settings already matched the boxes, which is the normal case because the GUI fills them from the project config. It now stops only when the project has no DB name anywhere.
+- The DB password gets the same auto-detect fallback from the project that the name and user already had.
+- The Ubuntu build produces the Windows EXE only: Android export (APK/AAB) is Windows-only for now.
