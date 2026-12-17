@@ -1,5 +1,30 @@
 # Shubbak (شبّاك)
 
+[![GitHub stars](https://img.shields.io/github/stars/Samyahmed480/shubbak?style=social)](https://github.com/Samyahmed480/shubbak/stargazers)
+[![latest release](https://img.shields.io/github/v/release/Samyahmed480/shubbak?label=release)](https://github.com/Samyahmed480/shubbak/releases/latest)
+
+**شبّاك** بيحوّل موقعك لبرنامج ويندوز EXE واحد، والبرنامج نفسه بيشتغل على ويندوز وأوبونتو.
+
+## التحميل — v10.10.4
+
+| النسخة | الملف | الحجم |
+|---|---|---|
+| ويندوز 7 فما فوق | [Shubbak-v10.10.4.exe](https://github.com/Samyahmed480/shubbak/releases/download/v10.10.4/Shubbak-v10.10.4.exe) | 496 KB |
+| أوبونتو 22.04 و24.04 (amd64) | [Shubbak_10.10.4_amd64.deb](https://github.com/Samyahmed480/shubbak/releases/download/v10.10.4/Shubbak_10.10.4_amd64.deb) | 12.3 MB |
+| السورس كود | [v10.10.4.zip](https://github.com/Samyahmed480/shubbak/archive/refs/tags/v10.10.4.zip) | 597 KB |
+
+نسخة ويندوز: نزّل الملف ودوس عليه واشتغل. محتاج .NET Framework 4.8، وده موجود أصلاً في ويندوز 10 و11.
+
+نسخة أوبونتو:
+```
+sudo apt install ./Shubbak_10.10.4_amd64.deb
+shubbak
+```
+
+كل النسخ والبصمات (SHA-256) على صفحة [Releases](https://github.com/Samyahmed480/shubbak/releases/latest).
+
+The Windows build needs .NET Framework 4.8 (built into Windows 10 and 11). The Ubuntu build is self-contained.
+
 [العربية](#العربية) | [English](#english)
 
 ---
