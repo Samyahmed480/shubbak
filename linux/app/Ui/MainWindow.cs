@@ -290,8 +290,18 @@ namespace Shubbak.Ui
                 string outPath = await AskSavePath(name + ".exe");
                 if (outPath == null) { Status("اتلغى الحفظ.", false); return; }
 
+                // Avalonia controls belong to the UI thread: every value has to be taken out of the
+                // boxes BEFORE Task.Run. Reading a TextBox inside the background task threw
+                // "Call from invalid thread" and killed every folder build.
                 string credit = (creditBox.Text ?? "").Trim();
                 string phone = (phoneBox.Text ?? "").Trim();
+                string dbName = (dbNameBox.Text ?? "").Trim();
+                string dbUser = (dbUserBox.Text ?? "").Trim();
+                string dbPass = dbPassBox.Text ?? "";
+                string scanDbName = scan != null ? (scan.DbName ?? "") : "";
+                string scanDbUser = scan != null ? (scan.DbUser ?? "") : "";
+                string scanDbPass = scan != null ? (scan.DbPass ?? "") : "";
+                string scanSqlRel = scan != null ? (scan.SqlRel ?? "") : "";
                 byte[] ico = icoBytes;
                 string mode = kind;
                 string p2 = path;
@@ -311,11 +321,11 @@ namespace Shubbak.Ui
                         BundleSpec spec = new BundleSpec();
                         spec.Kind = kind;
                         spec.WwwDir = p2;
-                        spec.DbName = string.IsNullOrEmpty(dbNameBox.Text) ? (scan != null && scan.DbName.Length > 0 ? scan.DbName : "app") : dbNameBox.Text.Trim();
-                        spec.DbUser = string.IsNullOrEmpty(dbUserBox.Text) ? (scan != null && scan.DbUser.Length > 0 ? scan.DbUser : "root") : dbUserBox.Text.Trim();
-                        spec.DbPass = dbPassBox.Text ?? "";
+                        spec.DbName = dbName.Length > 0 ? dbName : (scanDbName.Length > 0 ? scanDbName : "app");
+                        spec.DbUser = dbUser.Length > 0 ? dbUser : (scanDbUser.Length > 0 ? scanDbUser : "root");
+                        spec.DbPass = dbPass.Length > 0 ? dbPass : scanDbPass;
                         spec.RewriteConfig = kind == "php";
-                        if (scan != null && !string.IsNullOrEmpty(scan.SqlRel)) spec.SqlFile = Path.Combine(p2, scan.SqlRel);
+                        if (scanSqlRel.Length > 0) spec.SqlFile = Path.Combine(p2, scanSqlRel);
                         if (kind == "php")
                         {
                             spec.PhpDir = Runtimes.EnsurePhp("8.2.36", null, Log);
