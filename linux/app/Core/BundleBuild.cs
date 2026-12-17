@@ -149,16 +149,15 @@ internal static class BundleBuilder
                 if (rw != null)
                 {
                     s.ConfigChanges.AddRange(rw.Changes);
+                    // The GUI fills its boxes from the project's own config file, so a normal project
+                    // produces zero changes. That is a successful build, not a failure. Only stop when
+                    // the project carries no DB name anywhere: then the copy would point at nothing.
+                    if (!rw.SawDbName)
+                    {
+                        throw new IOException("مش لاقي اسم قاعدة البيانات في ملفات المشروع، فمش هبني نسخة تشاور على قاعدة غلط. لازم ملف الإعدادات يكون فيه اسم القاعدة (define أو $متغير أو 'key' => 'value' أو .env) وتكتبه في شبّاك بنفس الاسم.");
+                    }
                     if (rw.Changes.Count == 0)
-                    {
-                        // Building here would ship a copy that still points at the developer's database.
-                        // Stop instead of producing something that looks fine and silently fails on the customer's PC.
-                        throw new IOException("مش لاقي إعدادات قاعدة البيانات في ملفات المشروع، فمش هبني نسخة تشاور على قاعدة غلط. لازم ملف الإعدادات يكون فيه اسم القاعدة واليوزر والباسورد (define أو $متغير أو 'key' => 'value' أو .env) وتكتبهم في شبّاك بنفس الأسماء.");
-                    }
-                    if (!rw.ChangedName)
-                    {
-                        throw new IOException("لقيت اليوزر والباسورد بس مش لاقي اسم القاعدة في ملفات المشروع، فمش هبني نسخة ممكن تفتح قاعدة غلط. اكتب اسم القاعدة في ملف الإعدادات بنفس الشكل اللي مكتوب بيه الباقي وجرّب تاني.");
-                    }
+                        log("إعدادات قاعدة البيانات في المشروع مطابقة لللي في شبّاك، مفيش تغيير مطلوب.");
                 }
                 if (s.Kind == "php")
                 {
@@ -336,4 +335,3 @@ internal static class SetupBuilder
         }
     }
 }
-
