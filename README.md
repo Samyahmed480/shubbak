@@ -11,7 +11,7 @@
 |---|---|---|
 | ويندوز 7 فما فوق | [Shubbak-v10.10.5.exe](https://github.com/Samyahmed480/shubbak/releases/download/v10.10.5/Shubbak-v10.10.5.exe) | 496 KB |
 | أوبونتو 22.04 و24.04 (amd64) | [Shubbak_10.10.5_amd64.deb](https://github.com/Samyahmed480/shubbak/releases/download/v10.10.5/Shubbak_10.10.5_amd64.deb) | 12.3 MB |
-| السورس كود | [v10.10.5.zip](https://github.com/Samyahmed480/shubbak/archive/refs/tags/v10.10.5.zip) | — |
+| السورس كود | [v10.10.5.zip](https://github.com/Samyahmed480/shubbak/archive/refs/tags/v10.10.5.zip) | 519 KB |
 
 نسخة ويندوز: نزّل الملف ودوس عليه واشتغل. محتاج .NET Framework 4.8، وده موجود أصلاً في ويندوز 10 و11.
 
