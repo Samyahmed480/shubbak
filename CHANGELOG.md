@@ -117,3 +117,10 @@
 - **PHP projects build again:** the build used to stop whenever the project's own DB settings already matched the boxes, which is the normal case because the GUI fills them from the project config. It now stops only when the project has no DB name anywhere.
 - The DB password gets the same auto-detect fallback from the project that the name and user already had.
 - The Ubuntu build produces the Windows EXE only: Android export (APK/AAB) is Windows-only for now.
+
+## v10.10.6
+- **نسخة أوبونتو بقت بنفس تصميم نسخة ويندوز:** نفس الشريط الجانبي بالخطوات المرقّمة (نوع التطبيق، المشروع، المحرك، اللوجو، شاشة البداية، الإنشاء)، نفس الألوان (كحلي غامق + أزرق + برتقالي)، نفس ترتيب الصفحات ونفس عناوينها، ونفس أزرار «التالي / رجوع» و«إنشاء البرنامج».
+- **مصدر تصميم واحد:** `shared/UiSpec.cs` بيتجمّع في النسختين (ويندوز وأوبونتو)، فالألوان والمقاسات وأسماء الخطوات ونصوص العناوين بتتغيّر من مكان واحد وتظهر في الاتنين.
+- نسخة أوبونتو: صفحة «المحرك» بقت فيها اختيار مجلد PHP ومجلد MariaDB زي ويندوز، وصفحة «اللوجو» و«شاشة البداية» بمعاينة للشعار والكريديت.
+- خطوتا «الاشتراك والتثبيت» و«وضع السيرفر» ظاهرين في شريط نسخة أوبونتو بلون باهت لأنهم موجودين في ويندوز بس.
+- سلوك نسخة ويندوز ما اتغيرش.
