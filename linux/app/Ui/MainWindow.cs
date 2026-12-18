@@ -70,8 +70,8 @@ namespace Shubbak.Ui
         public MainWindow(int startSection, int startKind)
         {
             Title = "شبّاك v" + AppVersion + " — لينكس";
-            Width = 1180;
-            Height = 780;
+            Width = Metrics.WindowWidth;
+            Height = Metrics.WindowHeight;
             MinWidth = Metrics.MinWindowWidth;
             MinHeight = Metrics.MinWindowHeight;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;

@@ -18,12 +18,12 @@ namespace Shubbak.Ui
     // so a design change made there shows up on both platforms.
     public partial class MainWindow : Window
     {
-        internal const string AppVersion = "10.10.6";
+        internal const string AppVersion = "10.10.7";
 
         static Color C(int argb) { return Color.FromUInt32(unchecked((uint)argb)); }
         static IBrush Br(int argb) { return new SolidColorBrush(C(argb)); }
-        static readonly FontFamily UiFont = new FontFamily("Noto Sans Arabic, DejaVu Sans");
-        static readonly FontFamily MonoFont = new FontFamily("DejaVu Sans Mono, monospace");
+        static readonly FontFamily UiFont = new FontFamily(Fonts.Ui);
+        static readonly FontFamily MonoFont = new FontFamily(Fonts.Mono);
 
         static readonly IBrush BgBrush = Br(Palette.Bg);
         static readonly IBrush CardBrush = Br(Palette.Card);
