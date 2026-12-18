@@ -6,6 +6,7 @@ using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using Shubbak.Design;
 
 internal static class Program
 {
@@ -52,22 +53,23 @@ internal static class Program
 // Code & Pixel palette: deep navy, bright blue, orange accent, white text.
 internal static class Theme
 {
-    public static readonly Color Bg = Color.FromArgb(5, 14, 27);
-    public static readonly Color BgGlow = Color.FromArgb(10, 30, 54);
-    public static readonly Color Sidebar = Color.FromArgb(8, 20, 38);
-    public static readonly Color Card = Color.FromArgb(11, 27, 49);
-    public static readonly Color CardBorder = Color.FromArgb(23, 48, 79);
-    public static readonly Color Field = Color.FromArgb(7, 18, 32);
-    public static readonly Color Selected = Color.FromArgb(14, 40, 68);
-    public static readonly Color Text = Color.FromArgb(242, 247, 255);
-    public static readonly Color Muted = Color.FromArgb(147, 169, 199);
-    public static readonly Color Hint = Color.FromArgb(126, 150, 182);
-    public static readonly Color Blue = Color.FromArgb(41, 163, 255);
-    public static readonly Color BlueLight = Color.FromArgb(122, 200, 255);
-    public static readonly Color Orange = Color.FromArgb(255, 106, 26);
-    public static readonly Color Green = Color.FromArgb(53, 208, 127);
-    public static readonly Color Red = Color.FromArgb(255, 107, 107);
-    public static readonly Color OnBlue = Color.FromArgb(4, 18, 31);
+    // Values live in shared/UiSpec.cs so the Ubuntu build paints the same colours.
+    public static readonly Color Bg = Color.FromArgb(Palette.Bg);
+    public static readonly Color BgGlow = Color.FromArgb(Palette.BgGlow);
+    public static readonly Color Sidebar = Color.FromArgb(Palette.Sidebar);
+    public static readonly Color Card = Color.FromArgb(Palette.Card);
+    public static readonly Color CardBorder = Color.FromArgb(Palette.CardBorder);
+    public static readonly Color Field = Color.FromArgb(Palette.Field);
+    public static readonly Color Selected = Color.FromArgb(Palette.Selected);
+    public static readonly Color Text = Color.FromArgb(Palette.Text);
+    public static readonly Color Muted = Color.FromArgb(Palette.Muted);
+    public static readonly Color Hint = Color.FromArgb(Palette.Hint);
+    public static readonly Color Blue = Color.FromArgb(Palette.Blue);
+    public static readonly Color BlueLight = Color.FromArgb(Palette.BlueLight);
+    public static readonly Color Orange = Color.FromArgb(Palette.Orange);
+    public static readonly Color Green = Color.FromArgb(Palette.Green);
+    public static readonly Color Red = Color.FromArgb(Palette.Red);
+    public static readonly Color OnBlue = Color.FromArgb(Palette.OnBlue);
 
     public static Font F(float size, FontStyle style) { return new Font("Segoe UI", size, style); }
 }
@@ -622,7 +624,7 @@ internal sealed class BuilderForm : Form
     private TextBox licUrl, licSetupName;
 
     private readonly Label versionHint;
-    public const string ProgramVersion = "10.10.5";
+    public const string ProgramVersion = "10.10.6";
     private readonly TextBox logoUrlBox;
     private readonly TextBox introUrlBox;
     private readonly SkinSpin secondsBox;
@@ -702,8 +704,8 @@ internal sealed class BuilderForm : Form
     private Bitmap editedLogo;
     private byte[] rawIcoBytes;
 
-    private const string DefaultCredit = "برمجة وتطوير سامي أحمد";
-    private const string DefaultPhone = "01508090753";
+    private const string DefaultCredit = Copy.DefaultCredit;
+    private const string DefaultPhone = Copy.DefaultPhone;
 
     private Label MakeLabel(string text, float size, FontStyle style, Color color, Point loc)
     {
@@ -809,17 +811,17 @@ internal sealed class BuilderForm : Form
         sidebarLogo.SizeMode = PictureBoxSizeMode.Zoom;
         try { sidebarLogo.Image = ImageLoader.DefaultLogo(64); } catch { }
 
-        Label brandName = MakeLabel("شبّاك", 14f, FontStyle.Bold, Theme.Text, new Point(100, 22));
-        Label brandVer = MakeLabel("الإصدار " + ProgramVersion, 8.25f, FontStyle.Regular, Theme.Orange, new Point(100, 46));
+        Label brandName = MakeLabel(Copy.AppName, 14f, FontStyle.Bold, Theme.Text, new Point(100, 22));
+        Label brandVer = MakeLabel(Copy.VersionPrefix + ProgramVersion, 8.25f, FontStyle.Regular, Theme.Orange, new Point(100, 46));
 
-        navType = new NavButton("نوع التطبيق", 1);
-        navSite = new NavButton("المشروع", 2);
-        navEngine = new NavButton("المحرك", 3);
-        navLogo = new NavButton("اللوجو", 4);
-        navSplash = new NavButton("شاشة البداية", 5);
-        navBuild = new NavButton("الإنشاء", 8);
-        navSrv = new NavButton("وضع السيرفر", 7);
-        navLic = new NavButton("الاشتراك والتثبيت", 6);
+        navType = new NavButton(Steps.Type, 1);
+        navSite = new NavButton(Steps.Site, 2);
+        navEngine = new NavButton(Steps.Engine, 3);
+        navLogo = new NavButton(Steps.Logo, 4);
+        navSplash = new NavButton(Steps.Splash, 5);
+        navBuild = new NavButton(Steps.Build, 8);
+        navSrv = new NavButton(Steps.Server, 7);
+        navLic = new NavButton(Steps.License, 6);
         NavButton[] navs = { navType, navSite, navEngine, navLogo, navSplash, navLic, navSrv, navBuild };
         for (int i = 0; i < navs.Length; i++)
         {
@@ -828,7 +830,7 @@ internal sealed class BuilderForm : Form
             sidebar.Controls.Add(navs[i]);
         }
 
-        Label aboutLink = MakeLabel("عن شبّاك", 9f, FontStyle.Regular, Theme.Muted, new Point(0, 0));
+        Label aboutLink = MakeLabel(Copy.About, 9f, FontStyle.Regular, Theme.Muted, new Point(0, 0));
         aboutLink.AutoSize = false; aboutLink.SetBounds(10, 80 + navs.Length * 44 + 10, 192, 26); aboutLink.TextAlign = ContentAlignment.MiddleCenter; aboutLink.Cursor = Cursors.Hand;
         aboutLink.Click += delegate { ShowAbout(); };
         brandVer.Cursor = Cursors.Hand; brandVer.Click += delegate { ShowAbout(); };
@@ -862,7 +864,7 @@ internal sealed class BuilderForm : Form
         pageBuild = new Panel(); pageBuild.Dock = DockStyle.Fill; pageBuild.BackColor = Color.Transparent; pageBuild.Padding = new Padding(30, 24, 30, 10);
 
         // ----- page: type -----
-        AddHeader(pageType, "نوع التطبيق", "إيه اللي هتحوّله لبرنامج ويندوز؟", "الخطوة 1");
+        AddHeader(pageType, Copy.TypeTitle, Copy.TypeSub, Copy.StepPill(1));
         CardPanel typeCard = new CardPanel();
         typeCard.SetBounds(0, 66, 708, 250);
         typeCard.Controls.Add(MakeLabel("اختار نوع المشروع", 10f, FontStyle.Bold, Theme.Text, new Point(14, 12)));
@@ -880,7 +882,7 @@ internal sealed class BuilderForm : Form
         pageType.Controls.Add(typeCard);
 
         // ----- page: engine (PHP only) -----
-        AddHeader(pageEngine, "المحرك", "نسخة PHP ومصدر ملفات PHP وقاعدة البيانات.", "الخطوة 3");
+        AddHeader(pageEngine, Copy.EngineTitle, Copy.EngineSub, Copy.StepPill(3));
         CardPanel engCard = new CardPanel();
         engCard.SetBounds(0, 66, 708, 330);
         engCard.Controls.Add(MakeLabel("نسخة PHP", 10f, FontStyle.Bold, Theme.Text, new Point(14, 12)));
@@ -910,7 +912,7 @@ internal sealed class BuilderForm : Form
         pageEngine.Controls.Add(engCard);
 
         // ----- page: site -----
-        AddHeader(pageSite, "الموقع", "اللينك أو مجلد الملفات اللي البرنامج الناتج هيفتحه.", "الخطوة 2");
+        AddHeader(pageSite, Copy.SiteTitle, Copy.SiteSub, Copy.StepPill(2));
 
         siteCard = new CardPanel();
         siteCard.SetBounds(0, 66, 708, 196);
@@ -961,7 +963,7 @@ internal sealed class BuilderForm : Form
         AddFoot(pageSite, "بيشتغل مع Edge أو Chrome أو Firefox، وبيفتح الموقع في نافذة لوحده.", 276);
 
         // ----- page: logo -----
-        AddHeader(pageLogo, "لوجو البرنامج", "الصورة اللي هتبقى أيقونة البرنامج الناتج، وتظهر في شاشة البداية.", "الخطوة 4");
+        AddHeader(pageLogo, Copy.LogoTitle, Copy.LogoSub, Copy.StepPill(4));
 
         CardPanel logoCard = new CardPanel();
         logoCard.SetBounds(0, 66, 708, 216);
@@ -1027,7 +1029,7 @@ internal sealed class BuilderForm : Form
         pageLogo.Controls.Add(sizeCard);
 
         // ----- page: splash -----
-        AddHeader(pageSplash, "شاشة البداية", "اللي بتظهر أول ما البرنامج الناتج يفتح، قبل ما الموقع يظهر.", "الخطوة 5");
+        AddHeader(pageSplash, Copy.SplashTitle, Copy.SplashSub, Copy.StepPill(5));
 
         splashPreview = new SplashPreview();
         splashPreview.SetBounds(0, 66, 190, 230);
@@ -1124,7 +1126,7 @@ internal sealed class BuilderForm : Form
         pageLic.Resize += delegate { UpdateLicScroll(); };
         Application.AddMessageFilter(new LicWheel(this));
         pageLic.Resize += delegate { CenterLic(); };
-        AddHeader(licHost, "الاشتراك والتثبيت", "مدة تشغيل البرنامج عند العميل، وشكل الملف النهائي (EXE أو Setup).", "الخطوة 6");
+        AddHeader(licHost, Copy.LicenseTitle, Copy.LicenseSub, Copy.StepPill(6));
         licCard = new CardPanel();
         licCard.Controls.Add(MakeLabel("وضع الاشتراك (للمشاريع المحلية HTML / PHP فقط)", 10f, FontStyle.Bold, Theme.Text, new Point(14, 10)));
         licEnable = LicCheck("فعّل الاشتراك", false); licEnable.CheckedChanged += delegate { LayoutLic(); };
@@ -1177,7 +1179,7 @@ internal sealed class BuilderForm : Form
         buildScroll.Scrolled += delegate { CenterBuild(); };
         pageBuild.Resize += delegate { UpdateBuildScroll(); };
         Application.AddMessageFilter(new BuildWheel(this));
-        AddHeader(buildHost, "إنشاء البرنامج", "راجع اختياراتك، وبعدين اضغط زر الإنشاء واختار مكان حفظ ملف الـ EXE.", "الخطوة 8");
+        AddHeader(buildHost, Copy.BuildTitle, Copy.BuildSub, Copy.StepPill(8));
 
         CardPanel sumCard = new CardPanel();
         sumCard.SetBounds(0, 66, 708, 396);
@@ -1245,7 +1247,7 @@ internal sealed class BuilderForm : Form
             catch { }
         };
         buildButton = new Button();
-        buildButton.Text = "إنشاء البرنامج";
+        buildButton.Text = Copy.StartBuild;
         buildButton.SetBounds(172, 16, 270, 48);
         buildButton.Font = Theme.F(12f, FontStyle.Bold);
         buildButton.FlatStyle = FlatStyle.Flat;
@@ -1293,7 +1295,7 @@ internal sealed class BuilderForm : Form
         srvHost = new Panel(); srvHost.BackColor = Color.Transparent; srvHost.Size = new Size(708, 300);
         pageSrv.Controls.Add(srvHost);
         pageSrv.Resize += delegate { srvHost.Location = new Point(Math.Max(0, (pageSrv.ClientSize.Width - 708) / 2), 24); };
-        AddHeader(srvHost, "وضع السيرفر", "خلّي أجهزة تانية على نفس الراوتر تفتح التطبيق من المتصفح.", "الخطوة 7");
+        AddHeader(srvHost, Copy.ServerTitle, Copy.ServerSub, Copy.StepPill(7));
         content.Controls.Add(pageSrv);
         CardPanel serverCard = new CardPanel();
         serverCard.SetBounds(0, 66, 708, 168);
@@ -1334,7 +1336,7 @@ internal sealed class BuilderForm : Form
         Controls.Add(sidebar);
 
         wizBar = new Panel(); wizBar.Dock = DockStyle.Bottom; wizBar.Height = 64; wizBar.BackColor = Theme.Sidebar; wizBar.RightToLeft = RightToLeft.Yes;
-        wizNext = new Button(); wizNext.Text = "التالي"; wizBack = new Button(); wizBack.Text = "رجوع";
+        wizNext = new Button(); wizNext.Text = Copy.Next; wizBack = new Button(); wizBack.Text = Copy.Back;
         foreach (Button wb in new Button[] { wizNext, wizBack }) { wb.Size = new Size(150, 42); wb.FlatStyle = FlatStyle.Flat; wb.Font = Theme.F(11f, FontStyle.Bold); wb.Cursor = Cursors.Hand; wb.FlatAppearance.BorderSize = 1; wb.FlatAppearance.BorderColor = Theme.CardBorder; wb.BackColor = Theme.Card; wb.ForeColor = Theme.Text; wb.RightToLeft = RightToLeft.Yes; wizBar.Controls.Add(wb); }
         wizNext.BackColor = Theme.Blue; wizNext.ForeColor = Theme.OnBlue; wizNext.FlatAppearance.BorderSize = 0;
         wizHint = new Label(); wizHint.AutoSize = false; wizHint.Size = new Size(420, 42); wizHint.TextAlign = ContentAlignment.MiddleCenter; wizHint.ForeColor = Theme.Red; wizHint.Font = Theme.F(9f, FontStyle.Regular); wizHint.BackColor = Color.Transparent; wizHint.RightToLeft = RightToLeft.Yes; wizBar.Controls.Add(wizHint);
@@ -1439,7 +1441,7 @@ internal sealed class BuilderForm : Form
             int pos = Array.IndexOf(ord, curStep);
             wizBack.Visible = pos > 0;
             wizNext.Visible = pos >= 0 && pos < ord.Length - 1;
-            wizNext.Text = pos == ord.Length - 2 ? "التالي: الإنشاء" : "التالي";
+            wizNext.Text = pos == ord.Length - 2 ? Copy.NextToBuild : Copy.Next;
             LayoutWizBar();
         }
         catch { }
