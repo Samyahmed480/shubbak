@@ -71,7 +71,7 @@ internal static class Theme
     public static readonly Color Red = Color.FromArgb(Palette.Red);
     public static readonly Color OnBlue = Color.FromArgb(Palette.OnBlue);
 
-    public static Font F(float size, FontStyle style) { return new Font("Segoe UI", size, style); }
+    public static Font F(float size, FontStyle style) { return new Font(Fonts.WindowsUi, size, style); }
 }
 
 // Page background: navy with a soft top glow and a faint grid, like the ad.
@@ -624,7 +624,7 @@ internal sealed class BuilderForm : Form
     private TextBox licUrl, licSetupName;
 
     private readonly Label versionHint;
-    public const string ProgramVersion = "10.10.6";
+    public const string ProgramVersion = "10.10.7";
     private readonly TextBox logoUrlBox;
     private readonly TextBox introUrlBox;
     private readonly SkinSpin secondsBox;
