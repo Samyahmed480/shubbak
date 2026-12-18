@@ -76,7 +76,12 @@ internal static class IcoTools
     }
 
     // Reads the first frame of an .ico for the on-screen preview.
-    public static SKBitmap PreviewOf(byte[] ico)
+    public static SKBitmap PreviewOf(byte[] ico) { return PreviewOf(ico, 256); }
+
+    // Picks the frame that needs the least resampling for the size it is drawn at,
+    // so a 40px sidebar logo comes from the 48px frame instead of a 256px downscale
+    // (and a 16px title-bar icon comes from the 16px frame).
+    public static SKBitmap PreviewOf(byte[] ico, int target)
     {
         try
         {
@@ -88,7 +93,17 @@ internal static class IcoTools
                 int off = 6 + i * 16;
                 if (off + 16 > ico.Length) break;
                 int s = ico[off] == 0 ? 256 : ico[off];
-                if (s > bestSize) { bestSize = s; best = i; }
+                if (s >= target && (bestSize == 0 || s < bestSize)) { bestSize = s; best = i; }
+            }
+            if (best < 0)
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    int off = 6 + i * 16;
+                    if (off + 16 > ico.Length) break;
+                    int s = ico[off] == 0 ? 256 : ico[off];
+                    if (s > bestSize) { bestSize = s; best = i; }
+                }
             }
             if (best < 0) return null;
             int e = 6 + best * 16;
