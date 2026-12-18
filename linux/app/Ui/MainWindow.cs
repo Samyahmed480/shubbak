@@ -4,378 +4,304 @@ using System.IO;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Shubbak.Design;
 
 namespace Shubbak.Ui
 {
-    public class MainWindow : Window
+    public partial class MainWindow
     {
-        private readonly TextBox pathBox = new TextBox { Watermark = "مسار المجلد أو رابط الموقع", FontSize = 15 };
-        private readonly TextBlock scanLabel = new TextBlock { Text = "", TextWrapping = TextWrapping.Wrap, Opacity = 0.75, FontSize = 13 };
-        private readonly TextBox creditBox = new TextBox { Text = "Samy Ahmed", FontSize = 15 };
-        private readonly TextBox phoneBox = new TextBox { Text = "01508090753", FontSize = 15 };
-        private readonly TextBox nameBox = new TextBox { Text = "", FontSize = 15, Watermark = "اسم البرنامج (اختياري)" };
-        private readonly Image iconPreview = new Image { Width = 56, Height = 56 };
-        private readonly TextBlock iconLabel = new TextBlock { Text = "الأيقونة الافتراضية", VerticalAlignment = VerticalAlignment.Center, FontSize = 13, Opacity = 0.75 };
-        private readonly ProgressBar progress = new ProgressBar { Minimum = 0, Maximum = 100, Height = 10, IsVisible = false };
-        private readonly TextBox logBox = new TextBox { IsReadOnly = true, AcceptsReturn = true, Height = 96, FontFamily = new FontFamily("monospace"), FontSize = 12, TextWrapping = TextWrapping.NoWrap };
-        private readonly Button buildButton = new Button { Content = "ابدأ الإنشاء", FontSize = 18, Padding = new Thickness(28, 12), HorizontalAlignment = HorizontalAlignment.Stretch };
-        private readonly TextBlock statusLabel = new TextBlock { Text = "", TextWrapping = TextWrapping.Wrap, FontSize = 14 };
-        private readonly RadioButton linkRadio = new RadioButton { Content = "رابط موقع", IsChecked = true, GroupName = "kind" };
-        private readonly RadioButton staticRadio = new RadioButton { Content = "مجلد ملفات (HTML)", GroupName = "kind" };
-        private readonly RadioButton phpRadio = new RadioButton { Content = "مشروع PHP + MySQL", GroupName = "kind" };
-        private readonly TextBox urlBox = new TextBox { Watermark = "https://example.com", FontSize = 15, IsVisible = false };
-        private readonly TextBox dbNameBox = new TextBox { FontSize = 14, Watermark = "اسم القاعدة" };
-        private readonly TextBox dbUserBox = new TextBox { FontSize = 14, Watermark = "اليوزر" };
-        private readonly TextBox dbPassBox = new TextBox { FontSize = 14, Watermark = "الباسورد", PasswordChar = '*' };
-        private readonly StackPanel dbPanel;
-        private readonly StackPanel pathPanel;
-        private byte[] icoBytes;
-        private SiteScan scan;
-        private string lastOutput;
+        enum Kind { Link, Static, Php }
 
-        public MainWindow()
+        Kind kind = Kind.Link;
+        int step = 1;
+        SiteScan scan;
+        byte[] icoBytes;
+        string lastOutput;
+
+        // ----- controls shared across pages -----
+        readonly TextBox urlBox = MakeBox("مثال: google.com");
+        readonly TextBox folderBox = MakeBox("اسحب مجلد الموقع هنا، أو اضغط اختيار مجلد");
+        readonly TextBox sqlBox = MakeBox("ملف SQL لو موجود (مش إجباري)");
+        readonly TextBox dbNameBox = MakeBox("اسم القاعدة (بيتقرأ لوحده)");
+        readonly TextBox dbUserBox = MakeBox("root");
+        readonly TextBox dbPassBox = MakeBox("الباسورد (فاضي لو root)", true);
+        readonly TextBox phpDirBox = MakeBox("فاضي = تحميل تلقائي من php.net");
+        readonly TextBox mariaDirBox = MakeBox("فاضي = تحميل تلقائي");
+        readonly TextBox creditBox = MakeBox(Copy.DefaultCredit);
+        readonly TextBox phoneBox = MakeBox(Copy.DefaultPhone);
+        readonly TextBox nameBox = MakeBox("اسم البرنامج (فاضي = اسم المجلد أو الدومين)");
+        readonly TextBox logBox = new TextBox
         {
-            Title = "شبّاك — لينكس";
-            Width = 980; Height = 760;
-            MinWidth = 820; MinHeight = 640;
-            FlowDirection = FlowDirection.RightToLeft;
-            Background = new SolidColorBrush(Color.Parse("#F4F6F8"));
+            IsReadOnly = true, AcceptsReturn = true, Height = 96,
+            FontFamily = MonoFont, FontSize = 11,
+            Background = FieldBrush, Foreground = MutedBrush,
+            BorderBrush = FieldBorderBrush, BorderThickness = new Thickness(1),
+            TextWrapping = TextWrapping.NoWrap
+        };
 
+        readonly TextBlock scanLabel = Txt("", 9, GreenBrush);
+        readonly TextBlock autoLabel = Txt("", 9, GreenBrush);
+        readonly TextBlock statusLabel = Txt("", 10, TextBrush);
+        readonly TextBlock wizHint = Txt("", 9, RedBrush);
+        readonly TextBlock iconLabel = Txt("الأيقونة الافتراضية", 9, MutedBrush);
+        readonly Image iconPreview = new Image { Width = 42, Height = 42, Stretch = Stretch.Uniform };
+        readonly ProgressBar progress = new ProgressBar { Minimum = 0, Maximum = 100, Height = 8, Value = 0, IsVisible = false };
+        readonly Button buildButton = new Button { Height = 48, CornerRadius = new CornerRadius(8), HorizontalAlignment = HorizontalAlignment.Center };
+        readonly Button nextBtn = MakeButton(Copy.Next);
+        readonly Button backBtn = MakeButton(Copy.Back);
+
+        OptionCard typeLink, typeStatic, typePhp;
+        OptionCard php83, php82, php81, php74;
+        OptionCard logoBuiltIn, logoFile, logoLink;
+        OptionCard splashLogo, splashImage, splashSite;
+        NavItem[] navItems;
+        Control[] pages;
+        Control siteLinkCard, siteFolderCard, dbPanel;
+        Control splashImageRow, splashSiteRow;
+        TextBlock summaryKind, summarySource, summaryCredit, summaryPhone, summaryName, summaryEngine, summaryIcon;
+
+        public MainWindow() : this(1, 0) { }
+
+        public MainWindow(int startSection, int startKind)
+        {
+            Title = "شبّاك v" + AppVersion + " — لينكس";
+            Width = 1180;
+            Height = 780;
+            MinWidth = Metrics.MinWindowWidth;
+            MinHeight = Metrics.MinWindowHeight;
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            Background = BgBrush;
+            FontFamily = UiFont;
             icoBytes = LoadEmbeddedIco();
+            creditBox.Text = Copy.DefaultCredit;
+            phoneBox.Text = Copy.DefaultPhone;
 
-            linkRadio.IsCheckedChanged += (s, e) => RefreshKind();
-            staticRadio.IsCheckedChanged += (s, e) => RefreshKind();
-            phpRadio.IsCheckedChanged += (s, e) => RefreshKind();
+            Grid root = new Grid { RowDefinitions = new RowDefinitions("*,Auto") };
+            Grid body = new Grid { ColumnDefinitions = new ColumnDefinitions("*,212") };
 
-            var pickFolder = new Button { Content = "اختيار مجلد…", Padding = new Thickness(16, 8) };
-            pickFolder.Click += async (s, e) => await PickFolder();
+            Grid contentHost = new Grid();
+            contentHost.Children.Add(new Backdrop());
+            pageHost = new Grid { Margin = new Thickness(24, 24, 24, 12) };
+            contentHost.Children.Add(pageHost);
+            Grid.SetColumn(contentHost, 0);
+            body.Children.Add(contentHost);
 
-            var pickIcon = new Button { Content = "تغيير الأيقونة…", Padding = new Thickness(16, 8) };
-            pickIcon.Click += async (s, e) => await PickIcon();
+            Control sidebar = BuildSidebar();
+            Grid.SetColumn(sidebar, 1);
+            body.Children.Add(sidebar);
 
-            pathPanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            pathPanel.Children.Add(pathBox);
-            pathPanel.Children.Add(pickFolder);
-            pathBox.Width = 520;
+            root.Children.Add(body);
+            Control wiz = BuildWizardBar();
+            Grid.SetRow(wiz, 1);
+            root.Children.Add(wiz);
+            Content = root;
 
-            dbPanel = new StackPanel { Spacing = 8, IsVisible = false };
-            dbPanel.Children.Add(Label("قاعدة البيانات"));
-            var dbRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            dbNameBox.Width = 200; dbUserBox.Width = 150; dbPassBox.Width = 150;
-            dbRow.Children.Add(dbNameBox); dbRow.Children.Add(dbUserBox); dbRow.Children.Add(dbPassBox);
-            dbPanel.Children.Add(dbRow);
-
-            var iconRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
-            iconRow.Children.Add(iconPreview);
-            iconRow.Children.Add(iconLabel);
-            iconRow.Children.Add(pickIcon);
-            ShowIcon(icoBytes);
-
-            var kindRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 22 };
-            kindRow.Children.Add(linkRadio); kindRow.Children.Add(staticRadio); kindRow.Children.Add(phpRadio);
-
-            var urlRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            urlBox.Width = 520;
-            urlRow.Children.Add(urlBox);
-
-            var outRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 18 };
-            outRow.Children.Add(new CheckBox { Content = "برنامج ويندوز EXE", IsChecked = true, IsEnabled = false });
-            outRow.Children.Add(new TextBlock { Text = "APK / AAB: قيد العمل على لينكس", Opacity = 0.55, VerticalAlignment = VerticalAlignment.Center, FontSize = 13 });
-
-            buildButton.Click += async (s, e) => await StartBuild();
-
-            buildButton.Classes.Add("accent");
-
-            var head = new StackPanel { Spacing = 2, Margin = new Thickness(24, 20, 24, 8) };
-            head.Children.Add(new TextBlock { Text = "شبّاك", FontSize = 30, FontWeight = FontWeight.Bold });
-            head.Children.Add(new TextBlock { Text = "حوّل موقعك لبرنامج جاهز — نسخة لينكس", FontSize = 14, Opacity = 0.7 });
-
-            var mid = new StackPanel { Spacing = 14, Margin = new Thickness(24, 4, 24, 8) };
-            mid.Children.Add(Card("١. المدخل", kindRow, urlRow, pathPanel, scanLabel, dbPanel));
-            mid.Children.Add(Card("٢. بيانات البرنامج", Field("الاسم اللي يظهر في شاشة البداية", creditBox), Field("رقم التليفون (اختياري)", phoneBox), Field("اسم البرنامج", nameBox), iconRow));
-            mid.Children.Add(Card("٣. الناتج", outRow));
-
-            var foot = new StackPanel { Spacing = 8, Margin = new Thickness(24, 0, 24, 20) };
-            foot.Children.Add(buildButton);
-            foot.Children.Add(progress);
-            foot.Children.Add(statusLabel);
-            foot.Children.Add(logBox);
-
-            var midScroll = new ScrollViewer { Content = mid };
-            var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
-            Grid.SetRow(head, 0);
-            Grid.SetRow(midScroll, 1);
-            Grid.SetRow(foot, 2);
-            grid.Children.Add(head);
-            grid.Children.Add(midScroll);
-            grid.Children.Add(foot);
-            Content = grid;
-            RefreshKind();
-            Log("شبّاك لينكس — جاهز. اختار المدخل واضغط ابدأ الإنشاء.");
+            BuildPages();
+            RefreshFooter();
+            RefreshPreview();
+            if (Program.Demo)
+            {
+                urlBox.Text = "mystore.com";
+                folderBox.Text = "/home/samy/htdocs/mystore";
+                nameBox.Text = "mystore";
+            }
+            if (startKind >= 0 && startKind <= 2) SetKind((Kind)startKind);
+            ShowStep(startSection);
+            Log("شبّاك لينكس — جاهز. اختار نوع المشروع واضغط التالي.");
         }
 
-        private static TextBlock Label(string t) { return new TextBlock { Text = t, FontWeight = FontWeight.SemiBold, FontSize = 14 }; }
+        Grid pageHost;
 
-        private static Border Card(string title, params Control[] items)
+        // ---------- sidebar ----------
+
+        Control BuildSidebar()
         {
-            var sp = new StackPanel { Spacing = 10 };
-            sp.Children.Add(new TextBlock { Text = title, FontSize = 16, FontWeight = FontWeight.Bold });
-            foreach (Control c in items) sp.Children.Add(c);
+            Grid side = new Grid
+            {
+                Background = SidebarBrush,
+                RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto")
+            };
+
+            DockPanel brand = new DockPanel { Margin = new Thickness(12, 20, 12, 0), LastChildFill = true };
+            Image logo = new Image { Width = 40, Height = 40, Stretch = Stretch.Uniform, Source = IconBitmap(icoBytes) };
+            DockPanel.SetDock(logo, Dock.Right);
+            StackPanel brandText = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0), Spacing = 1 };
+            brandText.Children.Add(Txt(Copy.AppName, TypeScale.Brand, TextBrush, true));
+            brandText.Children.Add(Txt(Copy.VersionPrefix + AppVersion, TypeScale.BrandVersion, OrangeBrush));
+            brand.Children.Add(logo);
+            brand.Children.Add(brandText);
+            Grid.SetRow(brand, 0);
+            side.Children.Add(brand);
+
+            StackPanel nav = new StackPanel { Margin = new Thickness(0, 24, 0, 0), Spacing = 4 };
+            navItems = new NavItem[Steps.All.Length];
+            for (int i = 0; i < Steps.All.Length; i++)
+            {
+                navItems[i] = new NavItem(Steps.All[i], Steps.Numbers[i]);
+                nav.Children.Add(navItems[i]);
+            }
+            // The subscription and server-mode steps are Windows-only features.
+            navItems[5].IsStepEnabled = false;
+            navItems[6].IsStepEnabled = false;
+
+            TextBlock about = Txt(Copy.About, TypeScale.FieldLabel, MutedBrush);
+            about.TextAlignment = TextAlignment.Center;
+            about.Margin = new Thickness(0, 10, 0, 0);
+            about.Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand);
+            about.PointerPressed += (s, e) => ShowAbout();
+            nav.Children.Add(about);
+            Grid.SetRow(nav, 1);
+            side.Children.Add(nav);
+
+            StackPanel foot = new StackPanel { Spacing = 2, Margin = new Thickness(8, 0, 8, 14), VerticalAlignment = VerticalAlignment.Bottom };
+            sideCreditName = Txt("", TypeScale.OptionSub, Br(Palette.FooterText), true);
+            sideCreditName.TextAlignment = TextAlignment.Center;
+            sideCreditPhone = Txt("", TypeScale.OptionSub, BlueBrush);
+            sideCreditPhone.TextAlignment = TextAlignment.Center;
+            sideCreditPhone.FontFamily = MonoFont;
+            foot.Children.Add(sideCreditName);
+            foot.Children.Add(sideCreditPhone);
+            Grid.SetRow(foot, 3);
+            side.Children.Add(foot);
+
             return new Border
             {
-                Background = Brushes.White,
-                CornerRadius = new CornerRadius(10),
-                Padding = new Thickness(18),
-                Child = sp
+                BorderBrush = Br(Palette.SidebarLine),
+                BorderThickness = new Thickness(1, 0, 0, 0),
+                Child = side
             };
         }
 
-        private static StackPanel Field(string label, Control input)
+        TextBlock sideCreditName, sideCreditPhone;
+
+        void RefreshFooter()
         {
-            var sp = new StackPanel { Spacing = 4 };
-            sp.Children.Add(new TextBlock { Text = label, FontSize = 13, Opacity = 0.7 });
-            sp.Children.Add(input);
-            return sp;
+            sideCreditName.Text = (creditBox.Text ?? "").Trim();
+            sideCreditPhone.Text = (phoneBox.Text ?? "").Trim();
         }
 
-        private static byte[] LoadEmbeddedIco()
+        // ---------- bottom wizard bar ----------
+
+        Control BuildWizardBar()
         {
-            try
+            DockPanel bar = new DockPanel
             {
-                using (Stream s = typeof(MainWindow).Assembly.GetManifestResourceStream("shubbak.ico"))
-                {
-                    if (s == null) return null;
-                    using (MemoryStream ms = new MemoryStream()) { s.CopyTo(ms); return ms.ToArray(); }
-                }
+                Height = Metrics.WizardBarHeight,
+                Background = SidebarBrush,
+                LastChildFill = true
+            };
+
+            nextBtn.Width = 150;
+            nextBtn.Height = 42;
+            nextBtn.Background = BlueBrush;
+            nextBtn.BorderBrush = BlueBrush;
+            nextBtn.BorderThickness = new Thickness(0);
+            nextBtn.CornerRadius = new CornerRadius(6);
+            nextBtn.Margin = new Thickness(12, 11, 16, 11);
+            nextBtn.Content = Txt(Copy.Next, TypeScale.WizButton, OnBlueBrush, true);
+            nextBtn.Click += (s, e) => GoNext();
+
+            backBtn.Width = 150;
+            backBtn.Height = 42;
+            backBtn.Background = CardBrush;
+            backBtn.BorderBrush = CardBorderBrush;
+            backBtn.BorderThickness = new Thickness(1);
+            backBtn.CornerRadius = new CornerRadius(6);
+            backBtn.Margin = new Thickness(12, 11, 0, 11);
+            backBtn.Content = Txt(Copy.Back, TypeScale.WizButton, TextBrush, true);
+            backBtn.Click += (s, e) => GoBack();
+
+            DockPanel.SetDock(nextBtn, Dock.Right);
+            DockPanel.SetDock(backBtn, Dock.Right);
+            bar.Children.Add(nextBtn);
+            bar.Children.Add(backBtn);
+
+            wizHint.TextAlignment = TextAlignment.Center;
+            wizHint.VerticalAlignment = VerticalAlignment.Center;
+            wizHint.Margin = new Thickness(16, 0, 16, 0);
+            bar.Children.Add(wizHint);
+            return bar;
+        }
+
+        // ---------- page scaffolding ----------
+
+        Control Page(int stepNumber, params Control[] blocks)
+        {
+            StackPanel column = new StackPanel
+            {
+                Width = Metrics.PageWidth,
+                Spacing = 14,
+                HorizontalAlignment = HorizontalAlignment.Center
+            };
+            column.Children.Add(Header(stepNumber));
+            foreach (Control c in blocks) column.Children.Add(c);
+
+            ScrollViewer scroll = new ScrollViewer
+            {
+                Content = column,
+                HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+                VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto
+            };
+            return scroll;
+        }
+
+        Control Header(int stepNumber)
+        {
+            string title, sub;
+            Copy.Header(stepNumber, out title, out sub);
+
+            StackPanel row = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 10,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                Margin = new Thickness(0, 0, 0, 2)
+            };
+            TextBlock t = Txt(title, TypeScale.PageTitle, TextBrush, true);
+            t.VerticalAlignment = VerticalAlignment.Center;
+            row.Children.Add(t);
+            Control pill = Pill(Copy.StepPill(stepNumber));
+            pill.VerticalAlignment = VerticalAlignment.Center;
+            row.Children.Add(pill);
+
+            StackPanel head = new StackPanel { Spacing = 4, Margin = new Thickness(0, 0, 0, 4) };
+            head.Children.Add(row);
+            head.Children.Add(Txt(sub, TypeScale.PageSub, MutedBrush));
+            return head;
+        }
+
+        static StackPanel Row(double spacing, params Control[] items)
+        {
+            StackPanel row = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = spacing,
+                HorizontalAlignment = HorizontalAlignment.Right
+            };
+            foreach (Control c in items) row.Children.Add(c);
+            return row;
+        }
+
+        void BuildPages()
+        {
+            pages = new Control[9];
+            pages[1] = Page(1, BuildTypePage());
+            pages[2] = Page(2, BuildSitePage());
+            pages[3] = Page(3, BuildEnginePage());
+            pages[4] = Page(4, BuildLogoPage());
+            pages[5] = Page(5, BuildSplashPage());
+            pages[8] = Page(8, BuildBuildPage());
+            for (int i = 1; i < pages.Length; i++)
+            {
+                if (pages[i] == null) continue;
+                pages[i].IsVisible = false;
+                pageHost.Children.Add(pages[i]);
             }
-            catch { return null; }
-        }
-
-        private void ShowIcon(byte[] ico)
-        {
-            try
-            {
-                SkiaSharp.SKBitmap bmp = IcoTools.PreviewOf(ico);
-                if (bmp != null)
-                {
-                    using (MemoryStream ms = new MemoryStream())
-                    {
-                        using (var img = SkiaSharp.SKImage.FromBitmap(bmp))
-                        using (var data = img.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100))
-                            ms.Write(data.ToArray(), 0, (int)data.Size);
-                        ms.Position = 0;
-                        iconPreview.Source = new Bitmap(ms);
-                    }
-                }
-            }
-            catch { }
-        }
-
-        private void RefreshKind()
-        {
-            bool link = linkRadio.IsChecked == true;
-            urlBox.IsVisible = link;
-            pathPanel.IsVisible = !link;
-            dbPanel.IsVisible = phpRadio.IsChecked == true;
-            pathBox.Watermark = staticRadio.IsChecked == true ? "مجلد فيه ملفات الموقع" : "مجلد مشروع PHP";
-            scanLabel.Text = "";
-        }
-
-        private async Task PickFolder()
-        {
-            var res = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { AllowMultiple = false, Title = "اختار مجلد المشروع" });
-            if (res == null || res.Count == 0) return;
-            string p = res[0].Path.LocalPath;
-            pathBox.Text = p;
-            await ScanFolder(p);
-        }
-
-        private Task ScanFolder(string p)
-        {
-            try
-            {
-                scan = SiteScanner.Scan(p);
-                string s = scan.Summary();
-                if (scan.SqlRel != null && scan.SqlRel.Length > 0) s += "  •  ملف SQL: " + Path.GetFileName(scan.SqlRel) + " (" + SiteScan.FmtSize(scan.SqlSize) + ")";
-                scanLabel.Text = s;
-                if (scan.IsPhp) phpRadio.IsChecked = true; else staticRadio.IsChecked = true;
-                if (!string.IsNullOrEmpty(scan.DbName)) dbNameBox.Text = scan.DbName;
-                if (!string.IsNullOrEmpty(scan.DbUser)) dbUserBox.Text = scan.DbUser;
-                if (!string.IsNullOrEmpty(scan.DbPass)) dbPassBox.Text = scan.DbPass;
-                if (string.IsNullOrEmpty(nameBox.Text)) nameBox.Text = new DirectoryInfo(p).Name;
-                Log("تم فحص المجلد: " + s);
-            }
-            catch (Exception ex) { scanLabel.Text = "مقدرتش أقرا المجلد: " + ex.Message; }
-            return Task.CompletedTask;
-        }
-
-        private async Task PickIcon()
-        {
-            var res = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-            {
-                AllowMultiple = false,
-                Title = "اختار صورة الأيقونة",
-                FileTypeFilter = new[] { new FilePickerFileType("صور") { Patterns = new[] { "*.png", "*.jpg", "*.jpeg", "*.ico", "*.webp", "*.bmp" } } }
-            });
-            if (res == null || res.Count == 0) return;
-            try
-            {
-                icoBytes = IcoTools.FromFile(res[0].Path.LocalPath);
-                iconLabel.Text = Path.GetFileName(res[0].Path.LocalPath);
-                ShowIcon(icoBytes);
-                Log("الأيقونة: " + iconLabel.Text);
-            }
-            catch (Exception ex) { Status("مشكلة في الأيقونة: " + ex.Message, false); }
-        }
-
-        private void Log(string line)
-        {
-            Dispatcher.UIThread.Post(() =>
-            {
-                logBox.Text = (logBox.Text ?? "") + line + Environment.NewLine;
-                logBox.CaretIndex = logBox.Text.Length;
-            });
-        }
-
-        private void Status(string msg, bool ok)
-        {
-            Dispatcher.UIThread.Post(() =>
-            {
-                statusLabel.Text = msg;
-                statusLabel.Foreground = new SolidColorBrush(Color.Parse(ok ? "#0A7A3D" : "#B3261E"));
-            });
-        }
-
-        private void SetProgress(int pct, string txt)
-        {
-            Dispatcher.UIThread.Post(() =>
-            {
-                progress.IsVisible = true;
-                progress.Value = pct;
-                if (txt != null) statusLabel.Text = txt;
-            });
-        }
-
-        private async Task StartBuild()
-        {
-            buildButton.IsEnabled = false;
-            progress.IsVisible = true; progress.Value = 2;
-            logBox.Text = "";
-            try
-            {
-                string kind = linkRadio.IsChecked == true ? "link" : (phpRadio.IsChecked == true ? "php" : "static");
-                string path = (pathBox.Text ?? "").Trim();
-                string url = (urlBox.Text ?? "").Trim();
-                if (kind == "link")
-                {
-                    if (url.Length == 0) { Status("اكتب رابط الموقع الأول.", false); return; }
-                    if (!url.StartsWith("http://") && !url.StartsWith("https://")) url = "https://" + url;
-                }
-                else
-                {
-                    if (!Directory.Exists(path)) { Status("اختار مجلد صحيح.", false); return; }
-                    if (scan == null) await ScanFolder(path);
-                }
-                string suggested = "";
-                if (kind == "link") { try { suggested = new Uri(url).Host.Replace("www.", ""); } catch { suggested = "app"; } }
-                else suggested = new DirectoryInfo(path).Name;
-                string name = (nameBox.Text ?? "").Trim();
-                if (name.Length == 0) name = suggested;
-                string outPath = await AskSavePath(name + ".exe");
-                if (outPath == null) { Status("اتلغى الحفظ.", false); return; }
-
-                // Avalonia controls belong to the UI thread: every value has to be taken out of the
-                // boxes BEFORE Task.Run. Reading a TextBox inside the background task threw
-                // "Call from invalid thread" and killed every folder build.
-                string credit = (creditBox.Text ?? "").Trim();
-                string phone = (phoneBox.Text ?? "").Trim();
-                string dbName = (dbNameBox.Text ?? "").Trim();
-                string dbUser = (dbUserBox.Text ?? "").Trim();
-                string dbPass = dbPassBox.Text ?? "";
-                string scanDbName = scan != null ? (scan.DbName ?? "") : "";
-                string scanDbUser = scan != null ? (scan.DbUser ?? "") : "";
-                string scanDbPass = scan != null ? (scan.DbPass ?? "") : "";
-                string scanSqlRel = scan != null ? (scan.SqlRel ?? "") : "";
-                byte[] ico = icoBytes;
-                string mode = kind;
-                string p2 = path;
-
-                await Task.Run(() =>
-                {
-                    if (kind == "link")
-                    {
-                        SetProgress(20, "بجهز ملف التشغيل...");
-                        byte[] stub = Embedded("SiteApp.exe");
-                        BuildCore.Generate(stub, url, phone, credit, ico, outPath, "logo", 3, "", null, new Uri(url).Host);
-                        Log("اتعمل ملف التشغيل: " + Path.GetFileName(outPath));
-                    }
-                    else
-                    {
-                        SetProgress(10, "بجهز الملفات...");
-                        BundleSpec spec = new BundleSpec();
-                        spec.Kind = kind;
-                        spec.WwwDir = p2;
-                        spec.DbName = dbName.Length > 0 ? dbName : (scanDbName.Length > 0 ? scanDbName : "app");
-                        spec.DbUser = dbUser.Length > 0 ? dbUser : (scanDbUser.Length > 0 ? scanDbUser : "root");
-                        spec.DbPass = dbPass.Length > 0 ? dbPass : scanDbPass;
-                        spec.RewriteConfig = kind == "php";
-                        if (scanSqlRel.Length > 0) spec.SqlFile = Path.Combine(p2, scanSqlRel);
-                        if (kind == "php")
-                        {
-                            spec.PhpDir = Runtimes.EnsurePhp("8.2.36", null, Log);
-                            if (!string.IsNullOrEmpty(spec.SqlFile)) spec.MariaDir = Runtimes.EnsureMaria(null, Log);
-                            spec.CaFile = Runtimes.EnsureCa(Log);
-                        }
-                        BundleBuilder.Progress = (done, total) =>
-                        {
-                            int pct = total > 0 ? (int)(10 + 80.0 * done / total) : 50;
-                            SetProgress(pct, "بضغط الملفات: " + (done / 1048576) + " من " + (total / 1048576) + " ميجا");
-                        };
-                        byte[] stub = Embedded("BundleApp.exe");
-                        BundleBuilder.Build(stub, spec, phone, credit, ico, outPath, "logo", 3, null, Log);
-                        BundleBuilder.Progress = null;
-                        foreach (string ch in spec.ConfigChanges) Log("  " + ch);
-                        Log("اتعمل الملف: " + Path.GetFileName(outPath) + " (" + (new FileInfo(outPath).Length / 1048576) + " ميجا)");
-                    }
-                });
-                lastOutput = outPath;
-                SetProgress(100, "تم! الملف هنا: " + outPath);
-                Status("تم! الملف هنا: " + outPath, true);
-            }
-            catch (Exception ex)
-            {
-                Status("حصلت مشكلة: " + ex.Message, false);
-                Log("خطأ: " + ex);
-            }
-            finally { buildButton.IsEnabled = true; }
-        }
-
-        private static byte[] Embedded(string name)
-        {
-            using (Stream s = typeof(MainWindow).Assembly.GetManifestResourceStream(name))
-            {
-                if (s == null) throw new IOException("الملف الداخلي مش موجود: " + name);
-                using (MemoryStream ms = new MemoryStream()) { s.CopyTo(ms); return ms.ToArray(); }
-            }
-        }
-
-        private async Task<string> AskSavePath(string suggested)
-        {
-            var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-            {
-                Title = "احفظ البرنامج فين؟",
-                SuggestedFileName = suggested,
-                DefaultExtension = "exe",
-                FileTypeChoices = new[] { new FilePickerFileType("برنامج ويندوز") { Patterns = new[] { "*.exe" } } }
-            });
-            if (file == null) return null;
-            return file.Path.LocalPath;
         }
     }
 }
