@@ -98,11 +98,16 @@ namespace Shubbak.Ui
             catch { return null; }
         }
 
-        static Bitmap IconBitmap(byte[] ico)
+        static Bitmap IconBitmap(byte[] ico) { return IconBitmap(ico, 256); }
+
+        // Draws the icon from the frame that fits the on-screen size, so a 16px
+        // title-bar icon comes from the 16px frame and the 40px sidebar logo from
+        // the 48px one instead of a 256px downscale.
+        static Bitmap IconBitmap(byte[] ico, int size)
         {
             try
             {
-                SkiaSharp.SKBitmap bmp = IcoTools.PreviewOf(ico);
+                SkiaSharp.SKBitmap bmp = IcoTools.PreviewOf(ico, size);
                 if (bmp == null) return null;
                 using (MemoryStream ms = new MemoryStream())
                 {
