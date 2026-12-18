@@ -19,6 +19,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="**/*.cs" Exclude="bin/**;obj/**" />
+    <Compile Include="../../shared/UiSpec.cs" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Res/SiteApp.exe" LogicalName="SiteApp.exe" />

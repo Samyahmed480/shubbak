@@ -1,9 +1,22 @@
 using Avalonia;
 namespace Shubbak {
   internal static class Program {
+    // Same test switches the Windows build has: open a given step (and a given
+    // project kind) straight away, used for screenshots and UI checks.
+    internal static int StartSection = 1;
+    internal static int StartKind = 0;
+    internal static bool Demo = false;
+
     [System.STAThread]
     public static void Main(string[] args) {
       if (args.Length > 0 && args[0] == "--cli") { System.Environment.Exit(Cli.Run(args)); return; }
+      for (int i = 0; i < args.Length; i++) {
+        string a = args[i] ?? "";
+        int v;
+        if (a.StartsWith("--section=") && int.TryParse(a.Substring(10), out v) && v >= 1 && v <= 8) StartSection = v;
+        if (a.StartsWith("--kind=") && int.TryParse(a.Substring(7), out v) && v >= 0 && v <= 2) StartKind = v;
+        if (a == "--demo") Demo = true;
+      }
       AppBuilder.Configure<App>().UsePlatformDetect().LogToTrace().StartWithClassicDesktopLifetime(args);
     }
   }

@@ -6,10 +6,10 @@ namespace Shubbak {
   public class App : Application {
     public override void Initialize() {
       Styles.Add(new FluentTheme());
-      RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light;
+      RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
     }
     public override void OnFrameworkInitializationCompleted() {
-      if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime d) d.MainWindow = new Ui.MainWindow();
+      if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime d) d.MainWindow = new Ui.MainWindow(Program.StartSection, Program.StartKind);
       base.OnFrameworkInitializationCompleted();
     }
   }
