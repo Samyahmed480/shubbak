@@ -77,12 +77,22 @@ namespace Shubbak.Ui
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Background = BgBrush;
             FontFamily = UiFont;
+            // Windows-style chrome: the window draws its own title bar and buttons so
+            // the controls look the same as the Windows build instead of the desktop's.
+            SystemDecorations = SystemDecorations.None;
+            CanResize = true;
             icoBytes = LoadEmbeddedIco();
+            Icon = IconWindow(icoBytes);
             creditBox.Text = Copy.DefaultCredit;
             phoneBox.Text = Copy.DefaultPhone;
 
-            Grid root = new Grid { RowDefinitions = new RowDefinitions("*,Auto") };
+            Grid root = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
+            Control titleBar = BuildTitleBar();
+            Grid.SetRow(titleBar, 0);
+            root.Children.Add(titleBar);
+
             Grid body = new Grid { ColumnDefinitions = new ColumnDefinitions("*,212") };
+            Grid.SetRow(body, 1);
 
             Grid contentHost = new Grid();
             contentHost.Children.Add(new Backdrop());
@@ -97,7 +107,7 @@ namespace Shubbak.Ui
 
             root.Children.Add(body);
             Control wiz = BuildWizardBar();
-            Grid.SetRow(wiz, 1);
+            Grid.SetRow(wiz, 2);
             root.Children.Add(wiz);
             Content = root;
 
@@ -117,6 +127,87 @@ namespace Shubbak.Ui
 
         Grid pageHost;
 
+        // ---------- Windows-style title bar ----------
+
+        Control BuildTitleBar()
+        {
+            Grid bar = new Grid
+            {
+                Height = 32,
+                Background = Br(Palette.Sidebar),
+                ColumnDefinitions = new ColumnDefinitions("*,Auto")
+            };
+            bar.PointerPressed += (s, e) =>
+            {
+                if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) BeginMoveDrag(e);
+            };
+            bar.DoubleTapped += (s, e) => ToggleMaximize();
+
+            DockPanel left = new DockPanel { LastChildFill = true, Margin = new Thickness(10, 0, 0, 0) };
+            Image icon = new Image { Width = 16, Height = 16, Source = IconBitmap(icoBytes, 16), VerticalAlignment = VerticalAlignment.Center };
+            RenderOptions.SetBitmapInterpolationMode(icon, BitmapInterpolationMode.HighQuality);
+            DockPanel.SetDock(icon, Dock.Left);
+            TextBlock title = Txt(Title ?? "", 11, MutedBrush);
+            title.VerticalAlignment = VerticalAlignment.Center;
+            title.Margin = new Thickness(8, 0, 0, 0);
+            title.TextTrimming = TextTrimming.CharacterEllipsis;
+            title.TextAlignment = TextAlignment.Left;
+            left.Children.Add(icon);
+            left.Children.Add(title);
+            Grid.SetColumn(left, 0);
+            bar.Children.Add(left);
+
+            StackPanel buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            buttons.Children.Add(TitleButton("\u2500", false, () => WindowState = WindowState.Minimized));
+            buttons.Children.Add(TitleButton("\u25A1", false, () => ToggleMaximize()));
+            buttons.Children.Add(TitleButton("\u2715", true, () => Close()));
+            Grid.SetColumn(buttons, 1);
+            bar.Children.Add(buttons);
+            return bar;
+        }
+
+        void ToggleMaximize()
+        {
+            WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+        }
+
+        Border TitleButton(string glyph, bool isClose, Action action)
+        {
+            TextBlock mark = Txt(glyph, 11, TextBrush);
+            mark.TextAlignment = TextAlignment.Center;
+            mark.HorizontalAlignment = HorizontalAlignment.Center;
+            mark.VerticalAlignment = VerticalAlignment.Center;
+            Border b = new Border
+            {
+                Width = 46,
+                Height = 32,
+                Background = Brushes.Transparent,
+                Child = mark
+            };
+            b.PointerEntered += (s, e) => b.Background = Br(isClose ? unchecked((int)0xFFE81123) : unchecked((int)0xFF1A2A40));
+            b.PointerExited += (s, e) => b.Background = Brushes.Transparent;
+            b.PointerPressed += (s, e) => { if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) action(); };
+            return b;
+        }
+
+        static WindowIcon IconWindow(byte[] ico)
+        {
+            try
+            {
+                SkiaSharp.SKBitmap bmp = IcoTools.PreviewOf(ico);
+                if (bmp == null) return null;
+                using (MemoryStream ms = new MemoryStream())
+                {
+                    using (SkiaSharp.SKImage img = SkiaSharp.SKImage.FromBitmap(bmp))
+                    using (SkiaSharp.SKData data = img.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100))
+                        ms.Write(data.ToArray(), 0, (int)data.Size);
+                    ms.Position = 0;
+                    return new WindowIcon(ms);
+                }
+            }
+            catch { return null; }
+        }
+
         // ---------- sidebar ----------
 
         Control BuildSidebar()
@@ -128,7 +219,8 @@ namespace Shubbak.Ui
             };
 
             DockPanel brand = new DockPanel { Margin = new Thickness(12, 20, 12, 0), LastChildFill = true };
-            Image logo = new Image { Width = 40, Height = 40, Stretch = Stretch.Uniform, Source = IconBitmap(icoBytes) };
+            Image logo = new Image { Width = 40, Height = 40, Stretch = Stretch.Uniform, Source = IconBitmap(icoBytes, 48) };
+            RenderOptions.SetBitmapInterpolationMode(logo, BitmapInterpolationMode.HighQuality);
             DockPanel.SetDock(logo, Dock.Right);
             StackPanel brandText = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0), Spacing = 1 };
             brandText.Children.Add(Txt(Copy.AppName, TypeScale.Brand, TextBrush, true));
