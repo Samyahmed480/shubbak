@@ -41,6 +41,17 @@ namespace Shubbak.Design
         public const int NavCircle = unchecked((int)0xFF244062);  // idle step circle
     }
 
+    // Font families. Segoe UI is the Windows UI font: the Windows build uses it
+    // directly, and the Ubuntu build asks for it first and falls back to the closest
+    // Arabic-capable face a stock Ubuntu desktop has (Segoe UI itself is not shipped
+    // with Ubuntu and cannot be bundled).
+    public static class Fonts
+    {
+        public const string WindowsUi = "Segoe UI";
+        public const string Ui = "Segoe UI, Noto Sans Arabic, DejaVu Sans";
+        public const string Mono = "Consolas, DejaVu Sans Mono, monospace";
+    }
+
     // Font sizes in points, same numbers on both platforms.
     public static class TypeScale
     {
@@ -64,10 +75,10 @@ namespace Shubbak.Design
     // Geometry shared by both builds.
     public static class Metrics
     {
-        public const int WindowWidth = 980;
+        public const int WindowWidth = 980;      // same window size on both platforms
         public const int WindowHeight = 640;
-        public const int MinWindowWidth = 1016;
-        public const int MinWindowHeight = 719;
+        public const int MinWindowWidth = 980;
+        public const int MinWindowHeight = 640;
         public const int SidebarWidth = 212;
         public const int PageWidth = 708;
         public const int PageTopPad = 24;
