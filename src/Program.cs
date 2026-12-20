@@ -637,7 +637,7 @@ internal sealed class BuilderForm : Form
     private Label licHwidLabel;
 
     private readonly Label versionHint;
-    public const string ProgramVersion = "10.10.16";
+    public const string ProgramVersion = "10.10.17";
     private readonly TextBox logoUrlBox;
     private readonly TextBox introUrlBox;
     private readonly SkinSpin secondsBox;
