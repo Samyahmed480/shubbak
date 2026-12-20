@@ -121,6 +121,29 @@ namespace Shubbak.Design
         // Printed on the generated app's start screen and in the sidebar footer.
         public const string DefaultCredit = "برمجة وتطوير سامي أحمد";
         public const string DefaultPhone = "01508090753";
+        // Where a customer's fingerprint lands when they tap "send" in Shubbak-HWID.exe.
+        public const string DefaultEmail = "codeandpixel@outlook.com";
+
+        // Trial builds: every one of these is a default the vendor can change on step 6,
+        // and the value he writes is what the customer's app shows.
+        public const string DefaultDevName = "سامي أحمد";
+        public const string TrialMessage = "انتهت الفترة التجريبية للبرنامج. للاستمرار في الاستخدام كلّم المطوّر.";
+        public const string TrialWelcome = "أهلاً بيك. النسخة دي تجريبية — جرّبها براحتك، ولو عجبتك كلّم المطوّر للاشتراك.";
+        public const int TrialWelcomeSeconds = 5;
+        public const string TrialWelcomeTitle = "مرحباً في النسخة التجريبية";
+        public const string TrialEndTitle = "انتهت الفترة التجريبية";
+
+        // The subscription screen a trial customer sees: title, text, contact line, button.
+        public const string SubTitle = "اشترك في نسخة كاملة";
+        public const string SubText = "لو حابب تكمل على طول، كلّم المطوّر وهو يفعّلك نسخة كاملة.";
+        public const string SubButton = "انسخ رقم المطوّر";
+
+        // The WhatsApp call on the trial-ended screen: international digits + ready message.
+        public const string WaNumber = "201508090753";
+        public const string WaText = "التجربة بتاعة البرنامج خلصت، وعايز أشترك.";
+
+        // Shown instead of the app when the machine's fingerprint is not in the subscription.
+        public const string DeviceMismatch = "هذا البرنامج غير مخصص لهذا الجهاز.";
 
         public const string TypeTitle = "نوع التطبيق";
         public const string TypeSub = "إيه اللي هتحوّله لبرنامج ويندوز؟";
