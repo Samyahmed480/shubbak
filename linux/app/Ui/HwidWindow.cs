@@ -38,7 +38,7 @@ namespace Shubbak.Ui
 
             Title = "بصمة الجهاز — شبّاك";
             Width = 470;
-            Height = 320;
+            Height = 300;
             CanResize = false;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Background = new SolidColorBrush(BgC);
@@ -47,10 +47,10 @@ namespace Shubbak.Ui
 
             // Absolute coordinates, like the WinForms SetBounds calls: the canvas stays LTR
             // and every Arabic text block carries its own RTL direction.
-            Canvas c = new Canvas { Width = 470, Height = 320, FlowDirection = FlowDirection.LeftToRight };
+            Canvas c = new Canvas { Width = 470, Height = 300, FlowDirection = FlowDirection.LeftToRight };
 
             TextBlock title = Text("بصمة الجهاز", 21, BlueC, true);
-            Canvas.SetLeft(title, 24); Canvas.SetTop(title, 20);
+            Canvas.SetLeft(title, 24); Canvas.SetTop(title, 22);
             c.Children.Add(title);
 
             TextBlock sub = Text(ok ? "الرقم ده بيخص الجهاز اللي الأداة شغالة عليه." : "الأداة دي بتقرا بصمة الجهاز عشان المطوّر يربط النسخة بيه.", 12.5, MutedC, false);
@@ -72,9 +72,9 @@ namespace Shubbak.Ui
                 BorderThickness = new Thickness(1),
                 Padding = new Thickness(6, 4, 6, 4),
                 Width = 422,
-                Height = 50
+                Height = 54
             };
-            Canvas.SetLeft(idBox, 24); Canvas.SetTop(idBox, 92);
+            Canvas.SetLeft(idBox, 24); Canvas.SetTop(idBox, 96);
             c.Children.Add(idBox);
 
             state = Text(ok
@@ -83,29 +83,34 @@ namespace Shubbak.Ui
                 12, ok ? GreenC : RedC, true);
             state.Width = 422;
             state.TextWrapping = TextWrapping.Wrap;
-            Canvas.SetLeft(state, 24); Canvas.SetTop(state, 150);
+            Canvas.SetLeft(state, 24); Canvas.SetTop(state, 164);
             c.Children.Add(state);
 
             copyBtn = Button("نسخ الرقم", 140, 40, BtnC, Colors.White);
             copyBtn.IsEnabled = ok;
             copyBtn.Click += (s, e) => CopyId();
-            Canvas.SetLeft(copyBtn, 306); Canvas.SetTop(copyBtn, 206);
+            Canvas.SetLeft(copyBtn, 306); Canvas.SetTop(copyBtn, 214);
             c.Children.Add(copyBtn);
 
             Button close = Button("إغلاق", 110, 40, FieldC, BlueC);
             close.Click += (s, e) => Close();
-            Canvas.SetLeft(close, 24); Canvas.SetTop(close, 206);
+            Canvas.SetLeft(close, 24); Canvas.SetTop(close, 214);
             c.Children.Add(close);
 
-            TextBlock send = Text("ابعت الرقم ده للمطوّر (سامي) على واتساب أو إيميل.", 12, MutedC, false);
-            send.Width = 422;
-            Canvas.SetLeft(send, 24); Canvas.SetTop(send, 258);
-            c.Children.Add(send);
+            Border rule = new Border
+            {
+                Background = new SolidColorBrush(Color.FromArgb(255, 30, 58, 92)),
+                Width = 422,
+                Height = 1
+            };
+            Canvas.SetLeft(rule, 24); Canvas.SetTop(rule, 266);
+            c.Children.Add(rule);
 
-            TextBlock foot = Text("أوفلاين بالكامل — الأداة مش بتتصل بأي سيرفر.", 11, MutedC, false);
-            foot.Width = 422;
-            Canvas.SetLeft(foot, 24); Canvas.SetTop(foot, 280);
-            c.Children.Add(foot);
+            TextBlock footer = Text(Copy.DefaultCredit + "  •  " + Copy.DefaultPhone, 11, MutedC, false);
+            footer.Width = 422;
+            footer.TextAlignment = TextAlignment.Center;
+            Canvas.SetLeft(footer, 24); Canvas.SetTop(footer, 272);
+            c.Children.Add(footer);
 
             Content = c;
         }
