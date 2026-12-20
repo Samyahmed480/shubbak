@@ -7,6 +7,9 @@
 //   Shubbak-HWID.exe            -> ABCD-1234-EFGH-5678
 //   Shubbak-HWID.exe --parts    -> the same ID plus the serials it came from
 //   Shubbak-HWID.exe --copy     -> copies the ID to the clipboard
+//
+// Everything printed here is ASCII on purpose: the Windows console cannot render Arabic
+// in its default code page, and a customer reading "????" is worse than plain English.
 using System;
 using System.Windows.Forms;
 using Shubbak.Hwid;
@@ -16,6 +19,11 @@ internal static class HwidToolProgram
     [STAThread]
     private static int Main(string[] args)
     {
+        // 65001 first, so anything else written later (an exception message, a serial
+        // that happens to be non-ASCII) is not mangled either.
+        try { Console.OutputEncoding = System.Text.Encoding.UTF8; } catch { }
+        try { Console.InputEncoding = System.Text.Encoding.UTF8; } catch { }
+
         bool parts = false, copy = false;
         foreach (string a in args)
         {
@@ -28,8 +36,9 @@ internal static class HwidToolProgram
 
         if (id.Length == 0)
         {
-            Console.WriteLine("تعذّر قراءة بصمة الجهاز: مفيش سيريال هارد ديسك ولا ماذربورد متاح.");
             Console.WriteLine("Could not read a hardware fingerprint: no usable disk or motherboard serial.");
+            Console.WriteLine("Run this on the customer's PC, not in a virtual machine or a stripped-down Windows.");
+            if (args.Length == 0) { try { Console.ReadKey(true); } catch { } }
             return 2;
         }
 
@@ -37,21 +46,19 @@ internal static class HwidToolProgram
         if (parts)
         {
             Console.WriteLine();
-            Console.WriteLine("الماذربورد: " + (p.Length > 0 && p[0].Length > 0 ? p[0] : "-"));
-            Console.WriteLine("الهارد ديسك: " + (p.Length > 1 && p[1].Length > 0 ? p[1] : "-"));
-            Console.WriteLine("Board  : " + (p.Length > 0 && p[0].Length > 0 ? p[0] : "-"));
-            Console.WriteLine("Disk   : " + (p.Length > 1 && p[1].Length > 0 ? p[1] : "-"));
+            Console.WriteLine("Board : " + (p.Length > 0 && p[0].Length > 0 ? p[0] : "-"));
+            Console.WriteLine("Disk  : " + (p.Length > 1 && p[1].Length > 0 ? p[1] : "-"));
         }
         if (copy)
         {
-            try { Clipboard.SetText(id); Console.WriteLine(Environment.NewLine + "اتنسخت. / Copied to the clipboard."); }
-            catch (Exception ex) { Console.WriteLine(Environment.NewLine + "مقدرتش أنسخ: " + ex.Message); }
+            try { Clipboard.SetText(id); Console.WriteLine(Environment.NewLine + "Copied to the clipboard."); }
+            catch (Exception ex) { Console.WriteLine(Environment.NewLine + "Could not copy: " + ex.Message); }
         }
         if (args.Length == 0)
         {
             Console.WriteLine();
-            Console.WriteLine("ابعت الرقم ده للمطوّر. / Send this number to the developer.");
-            Console.WriteLine("اضغط أي زرار للخروج / Press any key to close.");
+            Console.WriteLine("Send this number to the developer.");
+            Console.WriteLine("Press any key to close.");
             try { Console.ReadKey(true); } catch { }
         }
         return 0;
