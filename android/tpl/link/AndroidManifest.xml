@@ -14,5 +14,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-    </application>
+      <provider android:name="%PKG%.Share$ShareProvider" android:authorities="%PKG%.share" android:exported="false" android:grantUriPermissions="true"/>
+  </application>
 </manifest>

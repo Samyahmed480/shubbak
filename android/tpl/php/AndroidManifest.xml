@@ -11,5 +11,6 @@
     <service android:name="%PKG%.Svc" android:exported="false" android:foregroundServiceType="specialUse">
       <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Runs the app's own local web server and database"/>
     </service>
+    <provider android:name="%PKG%.Share$ShareProvider" android:authorities="%PKG%.share" android:exported="false" android:grantUriPermissions="true"/>
   </application>
 </manifest>
