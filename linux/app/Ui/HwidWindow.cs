@@ -38,7 +38,7 @@ namespace Shubbak.Ui
 
             Title = "بصمة الجهاز — شبّاك";
             Width = 470;
-            Height = 300;
+            Height = 320;
             CanResize = false;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Background = new SolidColorBrush(BgC);
@@ -47,7 +47,7 @@ namespace Shubbak.Ui
 
             // Absolute coordinates, like the WinForms SetBounds calls: the canvas stays LTR
             // and every Arabic text block carries its own RTL direction.
-            Canvas c = new Canvas { Width = 470, Height = 300, FlowDirection = FlowDirection.LeftToRight };
+            Canvas c = new Canvas { Width = 470, Height = 320, FlowDirection = FlowDirection.LeftToRight };
 
             TextBlock title = Text("بصمة الجهاز", 21, BlueC, true);
             Canvas.SetLeft(title, 24); Canvas.SetTop(title, 20);
@@ -79,7 +79,7 @@ namespace Shubbak.Ui
 
             state = Text(ok
                 ? "دوس «نسخ الرقم» وابعته للمطوّر على واتساب أو إيميل."
-                : "مقدرتش أقرا سيريال القرص ولا الماذربورد على الجهاز ده. شغّل الأداة على الجهاز نفسه (مش جوه جهاز وهمي)، ولو لسه بتحصل ابعت الصورة دي للمطوّر.",
+                : "مقدرتش أقرا سيريال القرص ولا الماذربورد.\nشغّل الأداة على الجهاز نفسه (مش جوه جهاز وهمي).",
                 12, ok ? GreenC : RedC, true);
             state.Width = 422;
             state.TextWrapping = TextWrapping.Wrap;
@@ -89,22 +89,22 @@ namespace Shubbak.Ui
             copyBtn = Button("نسخ الرقم", 140, 40, BtnC, Colors.White);
             copyBtn.IsEnabled = ok;
             copyBtn.Click += (s, e) => CopyId();
-            Canvas.SetLeft(copyBtn, 306); Canvas.SetTop(copyBtn, 196);
+            Canvas.SetLeft(copyBtn, 306); Canvas.SetTop(copyBtn, 206);
             c.Children.Add(copyBtn);
 
             Button close = Button("إغلاق", 110, 40, FieldC, BlueC);
             close.Click += (s, e) => Close();
-            Canvas.SetLeft(close, 24); Canvas.SetTop(close, 196);
+            Canvas.SetLeft(close, 24); Canvas.SetTop(close, 206);
             c.Children.Add(close);
 
             TextBlock send = Text("ابعت الرقم ده للمطوّر (سامي) على واتساب أو إيميل.", 12, MutedC, false);
             send.Width = 422;
-            Canvas.SetLeft(send, 24); Canvas.SetTop(send, 246);
+            Canvas.SetLeft(send, 24); Canvas.SetTop(send, 258);
             c.Children.Add(send);
 
             TextBlock foot = Text("أوفلاين بالكامل — الأداة مش بتتصل بأي سيرفر.", 11, MutedC, false);
             foot.Width = 422;
-            Canvas.SetLeft(foot, 24); Canvas.SetTop(foot, 266);
+            Canvas.SetLeft(foot, 24); Canvas.SetTop(foot, 280);
             c.Children.Add(foot);
 
             Content = c;
