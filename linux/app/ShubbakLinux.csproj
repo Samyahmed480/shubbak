@@ -26,6 +26,7 @@
     <EmbeddedResource Include="Res/SiteApp.exe" LogicalName="SiteApp.exe" />
     <EmbeddedResource Include="Res/BundleApp.exe" LogicalName="BundleApp.exe" />
     <EmbeddedResource Include="Res/SetupApp.exe" LogicalName="SetupApp.exe" />
+    <EmbeddedResource Include="Res/HwidTool.exe" LogicalName="HwidTool.exe" />
     <!-- Exactly the same icon file the Windows build stamps into its EXE. -->
     <EmbeddedResource Include="../../build/shubbak.ico" LogicalName="shubbak.ico" />
   </ItemGroup>
