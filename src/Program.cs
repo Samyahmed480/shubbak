@@ -7,6 +7,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using Shubbak.Design;
+using Shubbak.Hwid;
 
 internal static class Program
 {
@@ -622,9 +623,14 @@ internal sealed class BuilderForm : Form
     private DateTimePicker licDatePick;
     private SkinCombo licMode, licAfterKind, licOutKind;
     private TextBox licUrl, licSetupName;
+    private TextBox licHwidBox;
+    private Button licHwidRead;
+    private CheckBox licBindCheck;
+    private SkinSpin licGraceBox;
+    private Label licHwidLabel, licGraceLabel;
 
     private readonly Label versionHint;
-    public const string ProgramVersion = "10.10.9";
+    public const string ProgramVersion = "10.10.11";
     private readonly TextBox logoUrlBox;
     private readonly TextBox introUrlBox;
     private readonly SkinSpin secondsBox;
@@ -1141,6 +1147,20 @@ internal sealed class BuilderForm : Form
         licDevBox.ValueChanged += delegate { LayoutLic(); };
         licModeLabel = MakeLabel("طريقة التحقق", 9f, FontStyle.Bold, Theme.Muted, new Point(14, 0)); licCard.Controls.Add(licModeLabel);
         licMode = new SkinCombo(); licMode.Items.AddRange(new object[] { "بدون سيرفر (جهاز واحد، أوفلاين)", "سيرفر PHP (رابط check.php)" }); licMode.SelectedIndex = 0; licMode.RightToLeft = RightToLeft.Yes; licMode.SelectedIndexChanged += delegate { LayoutLic(); }; licCard.Controls.Add(licMode);
+        // Hardware ID: the customer's machine fingerprint, read with Shubbak-HWID.exe.
+        licHwidLabel = MakeLabel("Hardware ID للعميل (من أداة Shubbak-HWID.exe)", 9f, FontStyle.Bold, Theme.Muted, new Point(14, 0)); licCard.Controls.Add(licHwidLabel);
+        licHwidBox = new TextBox(); licHwidBox.RightToLeft = RightToLeft.No; licHwidBox.BackColor = Theme.Field; licHwidBox.ForeColor = Theme.Text; licHwidBox.BorderStyle = BorderStyle.FixedSingle; licHwidBox.CharacterCasing = CharacterCasing.Upper; licHwidBox.Font = Theme.F(10f, FontStyle.Bold); licHwidBox.TextChanged += delegate { licHwidBox.ForeColor = licHwidBox.Text.Trim().Length == 0 || Fingerprint.Valid(licHwidBox.Text) ? Theme.Text : Theme.Red; }; licCard.Controls.Add(licHwidBox);
+        licHwidRead = new Button(); licHwidRead.Text = "بصمة الجهاز ده"; licHwidRead.FlatStyle = FlatStyle.Flat; licHwidRead.FlatAppearance.BorderColor = Theme.Blue; licHwidRead.FlatAppearance.BorderSize = 1; licHwidRead.BackColor = Color.FromArgb(9, 26, 47); licHwidRead.ForeColor = Theme.BlueLight; licHwidRead.Font = Theme.F(9f, FontStyle.Bold); licHwidRead.Cursor = Cursors.Hand; licHwidRead.RightToLeft = RightToLeft.Yes;
+        licHwidRead.Click += delegate
+        {
+            string id = HwidWin.Id();
+            if (id.Length == 0) { MessageBox.Show("مقدرتش أقرا سيريال الهارد أو الماذربورد على الجهاز ده.", "شبّاك", MessageBoxButtons.OK, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button1, MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign); return; }
+            licHwidBox.Text = id;
+        };
+        licCard.Controls.Add(licHwidRead);
+        licBindCheck = LicCheck("ربط تلقائي أول تشغيل (لو الخانة فوق فاضية)", false); licCard.Controls.Add(licBindCheck);
+        licGraceLabel = MakeLabel("أيام السماح لو النت قطع", 9f, FontStyle.Bold, Theme.Muted, new Point(14, 0)); licCard.Controls.Add(licGraceLabel);
+        licGraceBox = new SkinSpin(); licGraceBox.Minimum = 0; licGraceBox.Maximum = 90; licGraceBox.Value = 7; licGraceBox.BackColor = Theme.Field; licGraceBox.ForeColor = Theme.Text; licCard.Controls.Add(licGraceBox);
         licHelpBtn = new Button(); licHelpBtn.Text = "؟  إزاي يشتغل السيرفر"; licHelpBtn.FlatStyle = FlatStyle.Flat; licHelpBtn.FlatAppearance.BorderColor = Theme.Orange; licHelpBtn.FlatAppearance.BorderSize = 1; licHelpBtn.BackColor = Color.FromArgb(9, 26, 47); licHelpBtn.ForeColor = Theme.Orange; licHelpBtn.Font = Theme.F(9f, FontStyle.Bold); licHelpBtn.Cursor = Cursors.Hand; licHelpBtn.RightToLeft = RightToLeft.Yes;
         licSaveBtn = new Button(); licSaveBtn.Text = "حفظ ملف السيرفر"; licSaveBtn.FlatStyle = FlatStyle.Flat; licSaveBtn.FlatAppearance.BorderColor = Theme.Blue; licSaveBtn.FlatAppearance.BorderSize = 1; licSaveBtn.BackColor = Color.FromArgb(9, 26, 47); licSaveBtn.ForeColor = Theme.BlueLight; licSaveBtn.Font = Theme.F(9f, FontStyle.Bold); licSaveBtn.Cursor = Cursors.Hand; licSaveBtn.RightToLeft = RightToLeft.Yes;
         licSaveBtn.Click += delegate { SaveServerFile(); }; licCard.Controls.Add(licSaveBtn);
@@ -2411,7 +2431,7 @@ internal sealed class BuilderForm : Form
             int R = 676, y = 40;
             licEnable.SetBounds(360, y, 316, 24); y += 34;
             bool on = licEnable.Checked;
-            foreach (Control c in new Control[] { licRDays, licRDate, licRNone, licDaysBox, licDatePick, licDevLabel, licDevBox, licModeLabel, licMode, licHelpBtn, licSaveBtn, licUrl, licNoteOffline, licNoteServer, licAfterLabel, licAfterKind, licAfterUrl, licAfterMsg, licAfterHtml })
+            foreach (Control c in new Control[] { licRDays, licRDate, licRNone, licDaysBox, licDatePick, licDevLabel, licDevBox, licModeLabel, licMode, licHelpBtn, licSaveBtn, licUrl, licNoteOffline, licNoteServer, licAfterLabel, licAfterKind, licAfterUrl, licAfterMsg, licAfterHtml, licHwidLabel, licHwidBox, licHwidRead, licBindCheck, licGraceLabel, licGraceBox })
                 c.Visible = false;
             if (on)
             {
@@ -2421,6 +2441,13 @@ internal sealed class BuilderForm : Form
                 licDevLabel.Visible = true; licDevLabel.Location = new Point(14, y + 2); licDevBox.SetBounds(560, y, 110, 24); licDevBox.Visible = true; y += 40;
                 bool server = licMode.SelectedIndex == 1;
                 licModeLabel.Visible = true; licModeLabel.Location = new Point(14, y + 2); licMode.SetBounds(380, y, 290, 24); licMode.Visible = true; y += 34; licSaveBtn.SetBounds(484, y - 1, 186, 28); licSaveBtn.Visible = true; licHelpBtn.SetBounds(306, y - 1, 170, 28); licHelpBtn.Visible = true; y += 36;
+                // Hardware ID + binding + grace
+                licHwidLabel.Visible = true; licHwidLabel.Location = new Point(14, y + 2);
+                licHwidBox.SetBounds(380, y, 290, 26); licHwidBox.Visible = true;
+                licHwidRead.SetBounds(232, y - 1, 140, 28); licHwidRead.Visible = true; y += 34;
+                licBindCheck.SetBounds(380, y, 290, 24); licBindCheck.Visible = true;
+                licGraceLabel.Visible = true; licGraceLabel.Location = new Point(14, y + 2);
+                licGraceBox.SetBounds(306, y, 60, 24); licGraceBox.Visible = true; y += 34;
                 if (server) { licUrl.SetBounds(14, y, 656, 24); licUrl.Visible = true; y += 30; licNoteServer.Location = new Point(14, y); licNoteServer.Visible = true; y += 26; }
                 else { licNoteOffline.Location = new Point(14, y); licNoteOffline.Visible = true; y += 26; }
                 y += 10;
@@ -2458,7 +2485,10 @@ internal sealed class BuilderForm : Form
             b.Append("licdev=" + (int)licDevBox.Value + "\r\n");
             b.Append("licmode=" + (licMode.SelectedIndex == 1 ? "server" : "offline") + "\r\n");
             if (licMode.SelectedIndex == 1) b.Append("licurl=" + licUrl.Text.Trim() + "\r\n");
-            b.Append("licgrace=3\r\n");
+            string wantHwid = Fingerprint.Normalize(licHwidBox.Text);
+            if (wantHwid.Length > 0) b.Append("lichwid=" + wantHwid + "\r\n");
+            if (licBindCheck.Checked) b.Append("licbind=1\r\n");
+            b.Append("licgrace=" + (int)licGraceBox.Value + "\r\n");
             if (licAfterKind.SelectedIndex == 0) { string t = licAfterUrl.Text.Trim(); if (t.Length > 0 && !t.StartsWith("http", StringComparison.OrdinalIgnoreCase)) t = "https://" + t; b.Append("afterkind=url\r\nafterurl=" + t + "\r\n"); }
             else if (licAfterKind.SelectedIndex == 1 && File.Exists(licAfterHtml.Text)) b.Append("afterkind=html\r\nafterhtml64=" + Convert.ToBase64String(File.ReadAllBytes(licAfterHtml.Text)) + "\r\n");
             else b.Append("afterkind=msg\r\naftermsg=" + licAfterMsg.Text.Trim().Replace("\r", " ").Replace("\n", " ") + "\r\n");
@@ -2468,29 +2498,83 @@ internal sealed class BuilderForm : Form
 
     internal const string ServerPhp = @"<?php
 // license-server.php : upload next to your site, set the URL in Shubbak. Data in licenses.json (keep it private).
-// Edit $EXPIRES (per license id) or leave empty for no server-side expiry.
+// Optional admin: set $ADMIN_KEY to a long random string, then from the browser:
+//   ?admin=KEY&lic=LICENSE_ID&sethwid=ABCD-1234-EFGH-5678   -> set / change the customer's Hardware ID
+//   ?admin=KEY&lic=LICENSE_ID&clearhwid=1                   -> unbind (customer changed machine)
+//   ?admin=KEY&lic=LICENSE_ID&info=1                        -> read the record
+// Every Hardware ID change is appended to ""changes"" with its date, so you can see how
+// many times a customer changed machines.
 header('Content-Type: text/plain; charset=utf-8');
+$ADMIN_KEY = '';   // leave empty to disable the admin actions
 $EXPIRES = [ /* 'LICENSE_ID' => '2026-12-31', */ ];
-$lic = preg_replace('/[^a-zA-Z0-9_-]/', '', $_GET['lic'] ?? '');
-$dev = preg_replace('/[^a-f0-9]/', '', $_GET['dev'] ?? '');
-$max = max(1, (int)($_GET['max'] ?? 1));
-if ($lic === '' || $dev === '') { echo ""ok=0
-reason=bad
-""; exit; }
-$f = __DIR__ . '/licenses.json';
-$db = is_file($f) ? (json_decode(file_get_contents($f), true) ?: []) : [];
-if (isset($EXPIRES[$lic]) && date('Y-m-d') > $EXPIRES[$lic]) { echo ""ok=0
-reason=expired
-""; exit; }
-$devs = $db[$lic] ?? [];
-if (!in_array($dev, $devs)) {
-  if (count($devs) >= $max) { echo ""ok=0
-reason=device
-""; exit; }
-  $devs[] = $dev; $db[$lic] = $devs; file_put_contents($f, json_encode($db), LOCK_EX);
+
+function fail($why) { echo ""ok=0\nreason="" . $why . ""\n""; exit; }
+function save($file, $db) { file_put_contents($file, json_encode($db, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES), LOCK_EX); }
+function rec($db, $lic) {
+    if (!isset($db[$lic]) || !is_array($db[$lic])) return [];
+    $r = $db[$lic];
+    if (!isset($r['devices'])) { $r = ['devices' => array_values(array_filter($r, 'is_string'))]; }
+    if (!isset($r['changes'])) $r['changes'] = [];
+    return $r;
 }
-echo ""ok=1
-"";
+
+$lic  = preg_replace('/[^a-zA-Z0-9_-]/', '', $_GET['lic'] ?? '');
+$dev  = preg_replace('/[^A-Za-z0-9]/', '', $_GET['dev'] ?? '');
+$hwid = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $_GET['hwid'] ?? ''));
+$bind = (int)($_GET['bind'] ?? 0);
+$max  = max(1, (int)($_GET['max'] ?? 1));
+$file = __DIR__ . '/licenses.json';
+$db   = is_file($file) ? (json_decode(file_get_contents($file), true) ?: []) : [];
+
+$admin = $_GET['admin'] ?? '';
+if ($admin !== '' && $ADMIN_KEY !== '' && hash_equals($ADMIN_KEY, $admin)) {
+    if ($lic === '') fail('bad');
+    $r = rec($db, $lic);
+    if (isset($_GET['sethwid'])) {
+        $new = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $_GET['sethwid']));
+        $old = $r['hwid'] ?? '';
+        $r['hwid'] = $new;
+        $r['changes'][] = ['at' => date('Y-m-d H:i:s'), 'from' => $old, 'to' => $new];
+        if ($new !== '' && !in_array($new, $r['devices'])) $r['devices'][] = $new;
+        $db[$lic] = $r; save($file, $db);
+        echo ""ok=1\nhwid="" . $new . ""\nchanges="" . count($r['changes']) . ""\n""; exit;
+    }
+    if (isset($_GET['clearhwid'])) {
+        $old = $r['hwid'] ?? '';
+        unset($r['hwid']);
+        $r['changes'][] = ['at' => date('Y-m-d H:i:s'), 'from' => $old, 'to' => ''];
+        $db[$lic] = $r; save($file, $db);
+        echo ""ok=1\nhwid=\nchanges="" . count($r['changes']) . ""\n""; exit;
+    }
+    if (isset($_GET['info'])) {
+        echo ""ok=1\nhwid="" . ($r['hwid'] ?? '') . ""\ndevices="" . count($r['devices']) . ""\nchanges="" . count($r['changes']) . ""\n""; exit;
+    }
+    fail('bad');
+}
+
+if ($lic === '' || ($dev === '' && $hwid === '')) fail('bad');
+if (isset($EXPIRES[$lic]) && date('Y-m-d') > $EXPIRES[$lic]) fail('expired');
+
+$r = rec($db, $lic);
+$want = $r['hwid'] ?? '';
+if ($want !== '') {
+    if ($hwid === '') fail('hwid');      // the app could not read its own fingerprint
+    if ($hwid !== $want) fail('hwid');   // a different machine
+} else if ($bind === 1 && $hwid !== '') {
+    $r['hwid'] = $hwid;                  // first-run binding, only when the app allows it
+}
+
+$key = $hwid !== '' ? $hwid : $dev;
+if (!in_array($key, $r['devices'])) {
+    if (count($r['devices']) >= $max) fail('device');
+    $r['devices'][] = $key;
+}
+$r['last_seen'] = date('Y-m-d H:i:s');
+$r['last_hwid'] = $hwid;
+$db[$lic] = $r;
+save($file, $db);
+echo ""ok=1\n"";
+
 ";
 
     private void BuildBundle()
@@ -2604,6 +2688,7 @@ echo ""ok=1
             bool wantBrowser = embedBrowser.Checked;
             Runtimes.Win7 = phpVer.StartsWith("7.");
             if (licEnable.Checked && licAfterKind.SelectedIndex == 1 && !File.Exists(licAfterHtml.Text)) { Status("اختار ملف HTML بتاع صفحة انتهاء الاشتراك.", false); ShowSection(6); return; }
+            if (licEnable.Checked && licHwidBox.Text.Trim().Length > 0 && !Fingerprint.Valid(licHwidBox.Text)) { Status("الـHardware ID مش مظبوط. لازم يبقى 16 رمز بالشكل ABCD-1234-EFGH-5678 (أو نفس الرقم من غير شرطات).", false); ShowSection(6); return; }
             int outKind = licOutKind.SelectedIndex; string setupName = licSetupName.Text.Trim(); bool lDesk = licDesk.Checked, lMenu = licMenu.Checked, lUn = licUninst.Checked; bool serverMode = licEnable.Checked && licMode.SelectedIndex == 1;
             string licCfgText = BuildLicenseCfg(null);
             if (lanCheck != null && lanCheck.Checked)
