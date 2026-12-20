@@ -9,7 +9,12 @@ namespace Shubbak {
 
     [System.STAThread]
     public static void Main(string[] args) {
-      if (args.Length > 0 && args[0] == "--cli") { System.Environment.Exit(Cli.Run(args)); return; }
+      if (args.Length > 0 && (args[0] == "--cli" || args[0] == "--hwid" || args[0] == "hwid"))
+      {
+        // --hwid needs no display: it only reads sysfs and prints the fingerprint.
+        System.Environment.Exit(Cli.Run(args));
+        return;
+      }
       for (int i = 0; i < args.Length; i++) {
         string a = args[i] ?? "";
         int v;

@@ -7,6 +7,26 @@ internal static class Cli
 {
     public static int Run(string[] args)
     {
+        // Hardware fingerprint, same algorithm as the Windows build and the HWID tool.
+        //   shubbak --hwid [--parts]
+        if (Array.IndexOf(args, "--hwid") >= 0 || Array.IndexOf(args, "hwid") >= 0)
+        {
+            string id = HwidLinux.Id();
+            if (id.Length == 0)
+            {
+                Console.Error.WriteLine("تعذّر قراءة بصمة الجهاز: مفيش سيريال قرص ولا ماذربورد متاح.");
+                return 2;
+            }
+            Console.WriteLine(id);
+            if (Array.IndexOf(args, "--parts") > 0)
+            {
+                string[] p = HwidLinux.Parts();
+                Console.WriteLine();
+                Console.WriteLine("الماذربورد / Board : " + (p[0].Length > 0 ? p[0] : "-"));
+                Console.WriteLine("الهارد ديسك / Disk: " + (p[1].Length > 0 ? p[1] : "-"));
+            }
+            return 0;
+        }
         string input = null, output = null, kind = null, name = null, phone = "", dbn = null, dbu = null, dbp = null;
         for (int i = 1; i < args.Length; i++)
         {
