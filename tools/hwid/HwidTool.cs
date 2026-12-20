@@ -1,14 +1,13 @@
 // شبّاك — أداة بصمة الجهاز | Shubbak HWID tool.
 //
-// A small window the customer runs to read the hardware fingerprint of their PC, then
-// copies or sends to the developer. No console window at all (built with -target:winexe),
-// no network calls, no server: the ID is computed on the machine and only leaves it when
-// the customer taps copy/send.
+// A small window the customer runs to read the hardware fingerprint of their PC and send
+// it to the developer. No console window at all (built with -target:winexe), no network
+// calls, no server: the ID is computed on the machine and only leaves it when the customer
+// copies it and sends it himself.
 //
-//   Shubbak-HWID.exe            -> the ID, with copy / WhatsApp / email buttons
+//   Shubbak-HWID.exe            -> the ID with a copy button
 //   Shubbak-HWID.exe --parts    -> also shows the serials it came from
 using System;
-using System.Diagnostics;
 using System.Drawing;
 using System.Windows.Forms;
 using Shubbak.Hwid;
@@ -34,9 +33,7 @@ internal static class HwidToolProgram
 internal sealed class HwidForm : Form
 {
     static readonly Color Bg = Color.FromArgb(8, 20, 36);
-    static readonly Color Card = Color.FromArgb(14, 34, 60);
     static readonly Color Field = Color.FromArgb(9, 26, 47);
-    static readonly Color Border = Color.FromArgb(30, 58, 92);
     static readonly Color TextC = Color.FromArgb(230, 241, 255);
     static readonly Color Muted = Color.FromArgb(143, 169, 196);
     static readonly Color Blue = Color.FromArgb(78, 161, 255);
@@ -54,7 +51,7 @@ internal sealed class HwidForm : Form
         bool ok = this.id.Length > 0;
 
         Text = "بصمة الجهاز — شبّاك";
-        ClientSize = new Size(470, 320);
+        ClientSize = new Size(470, 300);
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
@@ -71,11 +68,11 @@ internal sealed class HwidForm : Form
         Controls.Add(title);
 
         Label sub = new Label();
-        sub.Text = ok ? "ابعت الرقم ده للمطوّر عشان يفعّل النسخة على الجهاز ده." : "الأداة دي بتقرا بصمة الجهاز عشان المطوّر يربط النسخة بيه.";
+        sub.Text = ok ? "الرقم ده بيخص الجهاز اللي الأداة شغالة عليه." : "الأداة دي بتقرا بصمة الجهاز عشان المطوّر يربط النسخة بيه.";
         sub.Font = new Font("Segoe UI", 9.5f);
         sub.ForeColor = Muted;
         sub.AutoSize = false;
-        sub.SetBounds(24, 56, 422, 34);
+        sub.SetBounds(24, 56, 422, 22);
         Controls.Add(sub);
 
         idBox = new TextBox();
@@ -86,7 +83,7 @@ internal sealed class HwidForm : Form
         idBox.ForeColor = ok ? TextC : Muted;
         idBox.BorderStyle = BorderStyle.FixedSingle;
         idBox.Text = ok ? this.id : "— — — —";
-        idBox.SetBounds(24, 96, 422, 50);
+        idBox.SetBounds(24, 92, 422, 50);
         idBox.Click += delegate { idBox.SelectAll(); };
         idBox.Enter += delegate { idBox.SelectAll(); };
         Controls.Add(idBox);
@@ -95,71 +92,57 @@ internal sealed class HwidForm : Form
         state.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
         state.ForeColor = ok ? Green : Red;
         state.AutoSize = false;
-        state.SetBounds(24, 152, 422, 40);
+        state.SetBounds(24, 148, 422, 38);
         state.Text = ok
-            ? "اضغط «نسخ الرقم» وابعته للمطوّر على واتساب أو إيميل."
+            ? "دوس «نسخ الرقم» وابعته للمطوّر على واتساب أو إيميل."
             : "مقدرتش أقرا سيريال القرص ولا الماذربورد على الجهاز ده. شغّل الأداة على الجهاز نفسه (مش جوه جهاز وهمي)، ولو لسه بتحصل ابعت الصورة دي للمطوّر.";
         Controls.Add(state);
 
-        copyBtn = MakeButton("نسخ الرقم", 140, true);
-        copyBtn.SetBounds(306, 200, 140, 38);
+        copyBtn = new Button();
+        copyBtn.Text = "نسخ الرقم";
+        copyBtn.FlatStyle = FlatStyle.Flat;
+        copyBtn.FlatAppearance.BorderColor = Blue;
+        copyBtn.FlatAppearance.BorderSize = 1;
+        copyBtn.BackColor = Color.FromArgb(20, 70, 120);
+        copyBtn.ForeColor = Color.White;
+        copyBtn.Font = new Font("Segoe UI", 10f, FontStyle.Bold);
+        copyBtn.Cursor = Cursors.Hand;
+        copyBtn.SetBounds(306, 196, 140, 40);
         copyBtn.Enabled = ok;
         copyBtn.Click += delegate { CopyId(); };
         Controls.Add(copyBtn);
 
-        Button wa = MakeButton("إرسال واتساب", 140, false);
-        wa.SetBounds(158, 200, 140, 38);
-        wa.Enabled = ok;
-        wa.Click += delegate { Open("https://wa.me/?text=" + Uri.EscapeDataString(Message())); };
-        Controls.Add(wa);
+        Button close = new Button();
+        close.Text = "إغلاق";
+        close.FlatStyle = FlatStyle.Flat;
+        close.FlatAppearance.BorderColor = Blue;
+        close.FlatAppearance.BorderSize = 1;
+        close.BackColor = Field;
+        close.ForeColor = Blue;
+        close.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
+        close.Cursor = Cursors.Hand;
+        close.SetBounds(24, 196, 110, 40);
+        close.Click += delegate { Close(); };
+        Controls.Add(close);
 
-        Button mail = MakeButton("إرسال إيميل", 126, false);
-        mail.SetBounds(24, 200, 126, 38);
-        mail.Enabled = ok;
-        mail.Click += delegate { Open("mailto:?subject=" + Uri.EscapeDataString("بصمة الجهاز") + "&body=" + Uri.EscapeDataString(Message())); };
-        Controls.Add(mail);
+        Label send = new Label();
+        send.Text = "ابعت الرقم ده للمطوّر (سامي) على واتساب أو إيميل.";
+        send.Font = new Font("Segoe UI", 9f);
+        send.ForeColor = Muted;
+        send.AutoSize = false;
+        send.SetBounds(24, 244, 422, 20);
+        Controls.Add(send);
 
         Label partsLabel = new Label();
         partsLabel.Font = new Font("Consolas", 8.25f);
         partsLabel.ForeColor = Muted;
         partsLabel.AutoSize = false;
-        partsLabel.SetBounds(24, 248, 422, 20);
+        partsLabel.SetBounds(24, 264, 422, 18);
         if (parts != null && parts.Length >= 2)
             partsLabel.Text = "Board: " + (parts[0].Length > 0 ? parts[0] : "-") + "    Disk: " + (parts[1].Length > 0 ? parts[1] : "-");
+        else
+            partsLabel.Text = "أوفلاين بالكامل — الأداة مش بتتصل بأي سيرفر.";
         Controls.Add(partsLabel);
-
-        Button close = MakeButton("إغلاق", 90, false);
-        close.SetBounds(24, 272, 90, 32);
-        close.Click += delegate { Close(); };
-        Controls.Add(close);
-
-        Label foot = new Label();
-        foot.Text = "أوفلاين بالكامل — الأداة مش بتتصل بأي سيرفر.";
-        foot.Font = new Font("Segoe UI", 8.25f);
-        foot.ForeColor = Muted;
-        foot.AutoSize = true;
-        foot.Location = new Point(128, 280);
-        Controls.Add(foot);
-    }
-
-    private string Message()
-    {
-        return "بصمة الجهاز: " + id;
-    }
-
-    private static Button MakeButton(string text, int width, bool primary)
-    {
-        Button b = new Button();
-        b.Text = text;
-        b.FlatStyle = FlatStyle.Flat;
-        b.FlatAppearance.BorderColor = Blue;
-        b.FlatAppearance.BorderSize = 1;
-        b.BackColor = primary ? Color.FromArgb(20, 70, 120) : Field;
-        b.ForeColor = primary ? Color.White : Blue;
-        b.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
-        b.Cursor = Cursors.Hand;
-        b.Width = width;
-        return b;
     }
 
     private void CopyId()
@@ -187,15 +170,5 @@ internal sealed class HwidForm : Form
         state.Text = "مقدرتش أنسخ لوحده. علّم على الرقم فوق وانسخه بـCtrl+C.";
         idBox.Focus();
         idBox.SelectAll();
-    }
-
-    private void Open(string url)
-    {
-        try { Process.Start(url); }
-        catch (Exception ex)
-        {
-            state.ForeColor = Red;
-            state.Text = "مقدرتش أفتح البرنامج: " + ex.Message + " — انسخ الرقم وابعته بنفسك.";
-        }
     }
 }
