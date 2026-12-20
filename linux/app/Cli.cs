@@ -11,10 +11,13 @@ internal static class Cli
         //   shubbak --hwid [--parts]
         if (Array.IndexOf(args, "--hwid") >= 0 || Array.IndexOf(args, "hwid") >= 0)
         {
+            // Same ASCII-only output as Shubbak-HWID.exe, so the two tools read the same
+            // on screen and in a screenshot.
+            try { Console.OutputEncoding = System.Text.Encoding.UTF8; } catch { }
             string id = HwidLinux.Id();
             if (id.Length == 0)
             {
-                Console.Error.WriteLine("تعذّر قراءة بصمة الجهاز: مفيش سيريال قرص ولا ماذربورد متاح.");
+                Console.Error.WriteLine("Could not read a hardware fingerprint: no usable disk or motherboard serial.");
                 return 2;
             }
             Console.WriteLine(id);
@@ -22,9 +25,11 @@ internal static class Cli
             {
                 string[] p = HwidLinux.Parts();
                 Console.WriteLine();
-                Console.WriteLine("الماذربورد / Board : " + (p[0].Length > 0 ? p[0] : "-"));
-                Console.WriteLine("الهارد ديسك / Disk: " + (p[1].Length > 0 ? p[1] : "-"));
+                Console.WriteLine("Board : " + (p[0].Length > 0 ? p[0] : "-"));
+                Console.WriteLine("Disk  : " + (p[1].Length > 0 ? p[1] : "-"));
             }
+            Console.WriteLine();
+            Console.WriteLine("Send this number to the developer.");
             return 0;
         }
         string input = null, output = null, kind = null, name = null, phone = "", dbn = null, dbu = null, dbp = null;
