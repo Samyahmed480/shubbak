@@ -50,7 +50,7 @@ public class MainActivity extends Activity {
         CookieManager cm = CookieManager.getInstance();
         cm.setAcceptCookie(true);
         cm.setAcceptThirdPartyCookies(web, true);
-        Share.install(this, web);
+        Share.install(this, web, startUrl);
         web.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView v, String u) { Share.inject(v); }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {

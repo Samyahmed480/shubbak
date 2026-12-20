@@ -30,9 +30,13 @@ public final class Share {
     static final long MAX_BYTES = 12L * 1024 * 1024;
 
     static Activity act;
+    static WebView web;
+    static String home;
 
-    public static void install(Activity a, WebView w) {
+    public static void install(Activity a, WebView w, String homeUrl) {
         act = a;
+        web = w;
+        home = homeUrl;
         w.addJavascriptInterface(new Bridge(), "ShubbakShare");
     }
 
@@ -86,6 +90,14 @@ public final class Share {
         }});
     }
 
+    static boolean sameUrl(String a, String b) {
+        if (a == null || b == null) return false;
+        String x = a.split("#")[0], y = b.split("#")[0];
+        if (x.endsWith("/") && x.length() > 8) x = x.substring(0, x.length() - 1);
+        if (y.endsWith("/") && y.length() > 8) y = y.substring(0, y.length() - 1);
+        return x.equalsIgnoreCase(y);
+    }
+
     static String extFor(String mime) {
         if (mime == null) return "";
         String m = mime.toLowerCase();
@@ -126,6 +138,25 @@ public final class Share {
 
     static final class Bridge {
         @JavascriptInterface public boolean canShare() { return true; }
+
+        /**
+         * Back for pages that draw their own back control: one step through the history, then
+         * the app's first page. The page never needs to know how Android navigation works.
+         */
+        @JavascriptInterface public String goBack() {
+            final WebView w = web;
+            if (w == null || act == null) return "fail";
+            final boolean canGo = w.canGoBack();
+            final boolean atHome = !canGo && home != null && sameUrl(w.getUrl(), home);
+            if (atHome) return "home";
+            act.runOnUiThread(new Runnable() { public void run() {
+                try {
+                    if (canGo) w.goBack();
+                    else if (home != null) w.loadUrl(home);
+                } catch (Exception e) {}
+            }});
+            return "ok";
+        }
 
         @JavascriptInterface public String shareText(String title, String text, String url) {
             try { sendText(act, title, text, url); return "ok"; } catch (Exception e) { return "fail"; }

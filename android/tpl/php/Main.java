@@ -79,7 +79,7 @@ public class Main extends Activity {
                 if (r.isForMainFrame()) v.loadDataWithBaseURL(null, "<html><body style='font-family:sans-serif;text-align:center;padding:60px 24px;background:#0B1B2E;color:#fff'><h3>تعذر الاتصال بالخادم المحلي</h3><p>أغلق التطبيق وافتحه مرة أخرى.</p></body></html>", "text/html", "UTF-8", null);
             }
         });
-        Share.install(this, web);
+        Share.install(this, web, base);
         web.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onShowFileChooser(WebView w, ValueCallback<Uri[]> cb, FileChooserParams p) {
                 if (chooser != null) chooser.onReceiveValue(null); chooser = cb;
