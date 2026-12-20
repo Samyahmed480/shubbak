@@ -6,6 +6,12 @@ CSC=$(ls $HOME/dotnet/sdk/*/Roslyn/bincore/csc.dll | head -1)
 REF=${REF:-$HOME/refasm/build/.NETFramework/v4.8}
 mkdir -p out build
 
+# The number shown in the window and the number in the file name must be the same, or a
+# release goes out carrying the old version (happened once with 10.10.14 screenshots).
+VER=$(sed -n 's/.*ProgramVersion = "\([0-9.]*\)".*/\1/p' src/Program.cs | head -1)
+[ -n "$VER" ] || { echo "ERROR: no ProgramVersion in src/Program.cs"; exit 1; }
+echo "== version $VER"
+
 COMMON="-nologo -noconfig -nostdlib -platform:anycpu -optimize+ -langversion:7.3 -debug-"
 REFS="-r:$REF/mscorlib.dll -r:$REF/System.dll -r:$REF/System.Core.dll"
 GUI="-r:$REF/System.Drawing.dll -r:$REF/System.Windows.Forms.dll"
@@ -41,5 +47,5 @@ $DOTNET $CSC $COMMON -target:winexe $REFS $GUI \
   -resource:out/BundleApp.exe,BundleApp.exe -resource:out/SetupApp.exe,SetupApp.exe \
   -resource:build/shubbak.ico,shubbak.ico \
   -resource:android/embed/link.apk,tpl.link.apk -resource:android/embed/link.aab,tpl.link.aab -resource:android/embed/static.apk,tpl.static.apk -resource:android/embed/static.aab,tpl.static.aab \
-  -out:out/Shubbak-v10.10.14.exe src/HwidWin.cs shared/Hwid.cs src/Program.cs src/LogoEditor.cs src/BuildCore.cs src/ImageLoader.cs src/BundleBuild.cs src/Runtimes.cs src/ConfigRewrite.cs src/DropKit.cs src/AutoDetect.cs src/VersionRes.cs src/Skin.cs src/AssetBundler.cs src/AndroidBuild.cs src/AndroidPack.cs src/AndroidForm.cs src/PhpScan.cs shared/UiSpec.cs
+  -out:out/Shubbak-v$VER.exe src/HwidWin.cs shared/Hwid.cs src/Program.cs src/LogoEditor.cs src/BuildCore.cs src/ImageLoader.cs src/BundleBuild.cs src/Runtimes.cs src/ConfigRewrite.cs src/DropKit.cs src/AutoDetect.cs src/VersionRes.cs src/Skin.cs src/AssetBundler.cs src/AndroidBuild.cs src/AndroidPack.cs src/AndroidForm.cs src/PhpScan.cs shared/UiSpec.cs
 ls -la out/
