@@ -18,6 +18,22 @@ $DOTNET $CSC $COMMON -target:winexe -win32res:build/ver_icon.res $REFS $GUI -out
 $DOTNET $CSC $COMMON -target:exe $REFS $GUI -r:$REF/System.Management.dll \
   -out:out/Shubbak-HWID.exe shared/Hwid.cs src/HwidWin.cs tools/hwid/HwidTool.cs
 
+# The Android templates go into the EXE as resources. A missing or empty one used to be
+# embedded as a placeholder, and every APK export then failed with "not a zip", so refuse
+# to build a release EXE without real templates (ALLOW_EMPTY_TEMPLATES=1 is for a
+# compile-only check on a machine that has no android/embed).
+for f in link.apk link.aab static.apk static.aab; do
+  if [ ! -s "android/embed/$f" ] || [ "$(stat -c%s "android/embed/$f")" -lt 1024 ]; then
+    if [ "${ALLOW_EMPTY_TEMPLATES:-0}" = "1" ]; then
+      echo "WARNING: android/embed/$f is missing or empty - this EXE is compile-only and must not be released."
+    else
+      echo "ERROR: android/embed/$f is missing or too small to be a real Android template."
+      echo "       Generate it with android/gen.py (or copy the templates in), or set ALLOW_EMPTY_TEMPLATES=1 for a compile-only build."
+      exit 1
+    fi
+  fi
+done
+
 $DOTNET $CSC $COMMON -target:winexe $REFS $GUI \
   -r:$REF/System.IO.Compression.dll -r:$REF/System.IO.Compression.FileSystem.dll -r:$REF/System.Management.dll -r:$REF/Facades/System.Runtime.dll \
   -win32icon:build/shubbak.ico \
