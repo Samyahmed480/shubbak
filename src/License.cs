@@ -176,9 +176,10 @@ internal static partial class BundleProgram
         List<string> want = WantHwids();
         if (want.Count > 0)
         {
-            // Any registered machine opens the app; a machine that reports no serial is
-            // unknown, never a mismatch.
-            if (hwid.Length > 0 && !want.Contains(Fingerprint.Normalize(hwid))) return "device";
+            // Any registered machine opens the app. A machine whose fingerprint cannot be
+            // read is NOT waved through: an unreadable machine is exactly what a copied
+            // build runs on, so it is a mismatch like any other unknown device.
+            if (!want.Contains(Fingerprint.Normalize(hwid))) return "device";
         }
         else if (Cfg("licbind", "0") == "1")
         {
