@@ -62,6 +62,8 @@ public final class Share {
         Intent i = new Intent(Intent.ACTION_SEND);
         i.setType(mime == null || mime.length() == 0 ? "application/octet-stream" : mime);
         i.putExtra(Intent.EXTRA_STREAM, u);
+        i.putExtra(Intent.EXTRA_TITLE, f.getName());
+        i.putExtra(Intent.EXTRA_SUBJECT, f.getName());
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         final Intent chooser = Intent.createChooser(i, "مشاركة");
         chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -82,6 +84,35 @@ public final class Share {
         a.runOnUiThread(new Runnable() { public void run() {
             try { a.startActivity(chooser); } catch (Exception e) {}
         }});
+    }
+
+    static String extFor(String mime) {
+        if (mime == null) return "";
+        String m = mime.toLowerCase();
+        if (m.equals("image/png")) return ".png";
+        if (m.equals("image/jpeg") || m.equals("image/jpg")) return ".jpg";
+        if (m.equals("image/webp")) return ".webp";
+        if (m.equals("image/gif")) return ".gif";
+        if (m.equals("application/pdf")) return ".pdf";
+        if (m.equals("text/plain")) return ".txt";
+        if (m.equals("text/csv")) return ".csv";
+        if (m.equals("application/zip")) return ".zip";
+        if (m.startsWith("video/")) return ".mp4";
+        if (m.startsWith("audio/")) return ".mp3";
+        return "";
+    }
+
+    static String mimeFor(String name) {
+        String n = name == null ? "" : name.toLowerCase();
+        if (n.endsWith(".png")) return "image/png";
+        if (n.endsWith(".jpg") || n.endsWith(".jpeg")) return "image/jpeg";
+        if (n.endsWith(".webp")) return "image/webp";
+        if (n.endsWith(".gif")) return "image/gif";
+        if (n.endsWith(".pdf")) return "application/pdf";
+        if (n.endsWith(".txt")) return "text/plain";
+        if (n.endsWith(".csv")) return "text/csv";
+        if (n.endsWith(".zip")) return "application/zip";
+        return "";
     }
 
     static String safe(String name) {
@@ -105,7 +136,22 @@ public final class Share {
                 if (base64 == null || base64.length() == 0) return "fail";
                 if (base64.length() > MAX_BYTES) return "toobig";
                 byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
-                sendFile(act, safe(name), mime, bytes);
+                String n = safe(name);
+                String m = mime == null ? "" : mime.trim();
+                // The page often hands over a blob whose name has no extension (or no name at
+                // all). Without one the receiving app saves the file as DOC-...bin, so the
+                // extension is restored from the type, and the type from the name.
+                String ext = extFor(m);
+                if (ext.length() == 0) {
+                    String own = n.lastIndexOf('.') > 0 ? n.substring(n.lastIndexOf('.')).toLowerCase() : "";
+                    if (mimeFor(n).length() > 0) m = mimeFor(n);
+                    else if (own.length() > 0) { /* keep the page's own extension */ }
+                    else { m = "application/octet-stream"; }
+                } else if (!n.toLowerCase().endsWith(ext)) {
+                    n = n + ext;
+                }
+                if (m.length() == 0) m = "application/octet-stream";
+                sendFile(act, safe(n), m, bytes);
                 return "ok";
             } catch (Exception e) { return "fail"; }
         }
@@ -126,7 +172,10 @@ public final class Share {
             catch (Exception e) { return null; }
         }
 
-        @Override public String getType(Uri u) { return "application/octet-stream"; }
+        @Override public String getType(Uri u) {
+            String t = mimeFor(fileFor(u).getName());
+            return t.length() > 0 ? t : "application/octet-stream";
+        }
 
         @Override public Cursor query(Uri u, String[] proj, String sel, String[] args, String sort) {
             File f = fileFor(u);
@@ -151,7 +200,8 @@ public final class Share {
         "try{d=d||{};var fs=d.files||[];" +
         "if(fs.length){var f=fs[0];var r=new FileReader();" +
         "r.onload=function(){try{var s=String(r.result||'');var i=s.indexOf(',');" +
-        "var out=B.shareFile(f.name||'file',f.type||'application/octet-stream',i>=0?s.slice(i+1):'');" +
+        "var nm=(f.name&&f.name.length)?f.name:(d.title||'file');" +
+        "var out=B.shareFile(nm,f.type||'',i>=0?s.slice(i+1):'');" +
         "if(out==='ok')res();else rej(new Error(out==='toobig'?'الملف كبير للمشاركة':'share failed'));}catch(e){rej(e);}};" +
         "r.onerror=function(){rej(new Error('read failed'));};r.readAsDataURL(f);" +
         "}else{var out=B.shareText(d.title||'',d.text||'',d.url||'');if(out==='ok')res();else rej(new Error('share failed'));}" +
