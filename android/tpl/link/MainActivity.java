@@ -110,6 +110,24 @@ public class MainActivity extends Activity {
         } else super.onActivityResult(req, res, d);
     }
 
-    @Override public void onBackPressed() { if (web.canGoBack()) web.goBack(); else super.onBackPressed(); }
+    // Back walks the page history first. With no history it returns to the app's home page
+    // instead of dropping the customer out of the site; only a second back at home exits.
+    @Override public void onBackPressed() {
+        if (License.handleBack(this)) return;
+        if (web != null && web.canGoBack()) { web.goBack(); return; }
+        if (web != null && startUrl != null && startUrl.length() > 0) {
+            String cur = web.getUrl();
+            if (cur == null || !samePage(cur, startUrl)) { web.loadUrl(startUrl); return; }
+        }
+        super.onBackPressed();
+    }
+
+    static boolean samePage(String a, String b) {
+        if (a == null || b == null) return false;
+        String x = a.split("#")[0], y = b.split("#")[0];
+        if (x.endsWith("/") && x.length() > 8) x = x.substring(0, x.length() - 1);
+        if (y.endsWith("/") && y.length() > 8) y = y.substring(0, y.length() - 1);
+        return x.equalsIgnoreCase(y);
+    }
     @Override protected void onPause() { super.onPause(); CookieManager.getInstance().flush(); }
 }

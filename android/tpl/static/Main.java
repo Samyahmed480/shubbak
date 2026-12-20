@@ -70,5 +70,24 @@ public class Main extends Activity {
     @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); web.saveState(o); }
     @Override protected void onActivityResult(int req, int res, Intent d) {
         if (req == 7 && chooser != null) { chooser.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(res, d)); chooser = null; } else super.onActivityResult(req, res, d); }
-    @Override public void onBackPressed() { if (web.canGoBack()) web.goBack(); else super.onBackPressed(); }
+    // Back walks the page history first, then returns to the app's first page; only a
+    // second back at the first page exits.
+    @Override public void onBackPressed() {
+        if (License.handleBack(this)) return;
+        if (web != null && web.canGoBack()) { web.goBack(); return; }
+        String home = "https://" + HOST + "/index.html";
+        if (web != null) {
+            String cur = web.getUrl();
+            if (cur == null || !samePage(cur, home)) { web.loadUrl(home); return; }
+        }
+        super.onBackPressed();
+    }
+
+    static boolean samePage(String a, String b) {
+        if (a == null || b == null) return false;
+        String x = a.split("#")[0], y = b.split("#")[0];
+        if (x.endsWith("/") && x.length() > 8) x = x.substring(0, x.length() - 1);
+        if (y.endsWith("/") && y.length() > 8) y = y.substring(0, y.length() - 1);
+        return x.equalsIgnoreCase(y);
+    }
 }

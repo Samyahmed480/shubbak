@@ -11,7 +11,8 @@ import android.widget.*;
 import java.io.*;
 
 public class Main extends Activity {
-    WebView web; TextView msg; Button share; FrameLayout box; LinearLayout splash;
+    WebView web;
+    String homeUrl; TextView msg; Button share; FrameLayout box; LinearLayout splash;
     ValueCallback<Uri[]> chooser; Handler h = new Handler(Looper.getMainLooper()); boolean shown = false;
 
     @Override protected void onCreate(Bundle b) {
@@ -65,6 +66,7 @@ public class Main extends Activity {
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         CookieManager cm = CookieManager.getInstance(); cm.setAcceptCookie(true);
         final String base = "http://127.0.0.1:" + Rt.port + "/";
+        homeUrl = base;
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl(); String sc = u.getScheme() == null ? "" : u.getScheme();
@@ -105,8 +107,22 @@ public class Main extends Activity {
     }
     @Override public void onBackPressed() {
         if (License.handleBack(this)) return;
-        if (web != null && web.canGoBack()) web.goBack();
-        else { stopService(new Intent(this, Svc.class)); finish(); }
+        if (web != null && web.canGoBack()) { web.goBack(); return; }
+        // No history: go back to the app's first page instead of leaving the site.
+        if (web != null && homeUrl != null) {
+            String cur = web.getUrl();
+            if (cur == null || !samePage(cur, homeUrl)) { web.loadUrl(homeUrl); return; }
+        }
+        stopService(new Intent(this, Svc.class));
+        finish();
+    }
+
+    static boolean samePage(String a, String b) {
+        if (a == null || b == null) return false;
+        String x = a.split("#")[0], y = b.split("#")[0];
+        if (x.endsWith("/") && x.length() > 8) x = x.substring(0, x.length() - 1);
+        if (y.endsWith("/") && y.length() > 8) y = y.substring(0, y.length() - 1);
+        return x.equalsIgnoreCase(y);
     }
     @Override protected void onPause() { super.onPause(); CookieManager.getInstance().flush(); }
 }
