@@ -15,6 +15,15 @@ DOTNET=${DOTNET:-dotnet}
 CSC=$(ls "$($DOTNET --list-sdks | tail -1 | sed 's/.*\[\(.*\)\]/\1/')"/*/Roslyn/bincore/csc.dll | tail -1)
 REF="$HERE/.ref/net48"
 
+# The Ubuntu app and the Windows builder must show the same version number.
+WINVER=$(sed -n 's/.*ProgramVersion = "\([0-9.]*\)".*/\1/p' ../src/Program.cs | head -1)
+LINVER=$(sed -n 's/.*AppVersion = "\([0-9.]*\)".*/\1/p' app/Ui/MainWindowParts.cs | head -1)
+[ -n "$LINVER" ] || { echo "ERROR: no AppVersion in linux/app/Ui/MainWindowParts.cs"; exit 1; }
+if [ -n "$WINVER" ] && [ "$WINVER" != "$LINVER" ]; then
+  echo "ERROR: linux AppVersion ($LINVER) != windows ProgramVersion ($WINVER)"; exit 1
+fi
+echo "== version $LINVER"
+
 echo "== 1. reference assemblies"
 if [ ! -f "$REF/mscorlib.dll" ]; then
   mkdir -p "$HERE/.ref"
