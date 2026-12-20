@@ -8,6 +8,9 @@ import android.database.Cursor;
 import android.database.MatrixCursor;
 import android.net.Uri;
 import android.os.ParcelFileDescriptor;
+import android.print.PrintAttributes;
+import android.print.PrintDocumentAdapter;
+import android.print.PrintManager;
 import android.provider.OpenableColumns;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
@@ -158,6 +161,27 @@ public final class Share {
             return "ok";
         }
 
+        /**
+         * window.print() does nothing inside a WebView. This opens the system print dialog,
+         * which is also where "Save as PDF" lives, so a page can print without knowing
+         * anything about Android.
+         */
+        @JavascriptInterface public String print() {
+            final WebView w = web;
+            if (w == null || act == null) return "fail";
+            act.runOnUiThread(new Runnable() { public void run() {
+                try {
+                    String title = w.getTitle();
+                    if (title == null || title.trim().length() == 0) title = "document";
+                    PrintManager pm = (PrintManager) act.getSystemService(android.content.Context.PRINT_SERVICE);
+                    if (pm == null) return;
+                    PrintDocumentAdapter adapter = w.createPrintDocumentAdapter(title);
+                    pm.print(title, adapter, new PrintAttributes.Builder().build());
+                } catch (Exception e) {}
+            }});
+            return "ok";
+        }
+
         @JavascriptInterface public String shareText(String title, String text, String url) {
             try { sendText(act, title, text, url); return "ok"; } catch (Exception e) { return "fail"; }
         }
@@ -226,6 +250,7 @@ public final class Share {
         "(function(){" +
         "if(window.__shubbakShareShim)return;window.__shubbakShareShim=1;" +
         "var B=window.ShubbakShare;if(!B)return;" +
+        "var __p=window.print;window.print=function(){try{if(B.print&&B.print()==='ok')return;}catch(e){}if(__p)try{__p.call(window);}catch(e){}};" +
         "if(!navigator.canShare)try{navigator.canShare=function(d){return !!(d&&(d.files||d.text||d.url));};}catch(e){}" +
         "if(!navigator.share)try{navigator.share=function(d){return new Promise(function(res,rej){" +
         "try{d=d||{};var fs=d.files||[];" +
