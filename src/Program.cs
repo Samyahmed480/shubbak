@@ -626,7 +626,7 @@ internal sealed class BuilderForm : Form
     private TextBox licSetupName;
     private TextBox licHwidBox;
     private ListBox licDevList;
-    private Button licHwidRead, licAddBtn, licDelBtn;
+    private Button licHwidRead, licAddBtn, licDelBtn, licSaveTool;
     // The "add a device" page: step 6 keeps one field, and this page is where numbers go in.
     private Panel devHost;
     private CardPanel devCard;
@@ -637,7 +637,7 @@ internal sealed class BuilderForm : Form
     private Label licHwidLabel;
 
     private readonly Label versionHint;
-    public const string ProgramVersion = "10.10.14";
+    public const string ProgramVersion = "10.10.15";
     private readonly TextBox logoUrlBox;
     private readonly TextBox introUrlBox;
     private readonly SkinSpin secondsBox;
@@ -1165,6 +1165,11 @@ internal sealed class BuilderForm : Form
             AddDevice(id, true);
         };
         licCard.Controls.Add(licHwidRead);
+        // Hands the customer-facing tool to the vendor: it is embedded in this EXE, so no
+        // download is needed. Saved on the desktop, and the message shows the path.
+        licSaveTool = LicMiniButton("حفظ أداة البصمة");
+        licSaveTool.Click += delegate { SaveHwidTool(); };
+        licCard.Controls.Add(licSaveTool);
         licBindCheck = LicCheck("ربط تلقائي بأول جهاز يفتح النسخة (لو القايمة فاضية)", false); licCard.Controls.Add(licBindCheck);
         licNoteOffline = MakeLabel("أوفلاين بالكامل: البرنامج بيتحقق من التاريخ ومن بصمة الجهاز، ومفيش أي اتصال بسيرفر.", 8.5f, FontStyle.Regular, Theme.Hint, new Point(14, 0)); licCard.Controls.Add(licNoteOffline);
         licAfterLabel = MakeLabel("بعد انتهاء الاشتراك يفتح", 9f, FontStyle.Bold, Theme.Muted, new Point(14, 0)); licCard.Controls.Add(licAfterLabel);
@@ -2450,7 +2455,7 @@ internal sealed class BuilderForm : Form
             int y = 44;
             licEnable.SetBounds(360, y, 316, 24); y += 36;
             bool on = licEnable.Checked;
-            foreach (Control c in new Control[] { licRDays, licRDate, licRNone, licDaysBox, licDatePick, licNoteOffline, licAfterLabel, licAfterKind, licAfterUrl, licAfterMsg, licAfterHtml, licHwidLabel, licHwidBox, licHwidRead, licAddBtn, licBindCheck })
+            foreach (Control c in new Control[] { licRDays, licRDate, licRNone, licDaysBox, licDatePick, licNoteOffline, licAfterLabel, licAfterKind, licAfterUrl, licAfterMsg, licAfterHtml, licHwidLabel, licHwidBox, licHwidRead, licAddBtn, licSaveTool, licBindCheck })
                 c.Visible = false;
             if (on)
             {
@@ -2465,6 +2470,7 @@ internal sealed class BuilderForm : Form
                 // Buttons under the field, right to left: read this machine, add another device.
                 licHwidRead.SetBounds(R - 150, y, 150, 32); licHwidRead.Visible = true;
                 licAddBtn.SetBounds(R - 150 - 8 - 130, y, 130, 32); licAddBtn.Visible = true;
+                licSaveTool.SetBounds(R - 150 - 8 - 130 - 8 - 160, y, 160, 32); licSaveTool.Visible = true;
                 y += 44;
                 licBindCheck.SetBounds(300, y, 376, 24); licBindCheck.Visible = true; y += 34;
                 RightLabel(licNoteOffline, 14, y, W); y += 36;
@@ -2493,6 +2499,33 @@ internal sealed class BuilderForm : Form
     }
 
     private const int MaxDevices = 10;
+
+    // Writes the Shubbak-HWID.exe embedded in this EXE to the desktop (or next to this EXE
+    // when there is no desktop), so the vendor can send it to a customer.
+    private void SaveHwidTool()
+    {
+        try
+        {
+            using (Stream res = Assembly.GetExecutingAssembly().GetManifestResourceStream("hwidtool.exe"))
+            {
+                if (res == null)
+                {
+                    MessageBox.Show("أداة البصمة مش مدمجة في النسخة دي.", "شبّاك", MessageBoxButtons.OK, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button1, MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
+                    return;
+                }
+                string dir = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+                if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) dir = AppDomain.CurrentDomain.BaseDirectory;
+                string path = Path.Combine(dir, "Shubbak-HWID.exe");
+                if (File.Exists(path)) File.Delete(path);
+                using (FileStream fs = new FileStream(path, FileMode.Create, FileAccess.Write)) res.CopyTo(fs);
+                MessageBox.Show("أداة البصمة اتحفظت هنا:\n" + path + "\n\nابعت الملف ده للعميل، وهو يشغّله ويقرالك الرقم (أو يشغّله بـ--copy فينسخه).", "شبّاك", MessageBoxButtons.OK, MessageBoxIcon.Information, MessageBoxDefaultButton.Button1, MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("مقدرتش أحفظ الأداة: " + ex.Message, "شبّاك", MessageBoxButtons.OK, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button1, MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
+        }
+    }
 
     private Button LicMiniButton(string text)
     {
