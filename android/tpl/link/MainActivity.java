@@ -19,6 +19,10 @@ public class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        License.gate(this, new Runnable() { public void run() { start(b); } });
+    }
+
+    private void start(Bundle b) {
         try { java.io.InputStream in = getAssets().open("url.txt"); byte[] bb = new byte[in.available()]; in.read(bb); in.close(); startUrl = new String(bb, "UTF-8").trim(); } catch (Exception e) { startUrl = "about:blank"; }
         startHost = bare(Uri.parse(startUrl).getHost());
         web = new WebView(this);

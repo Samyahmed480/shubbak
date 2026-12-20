@@ -22,6 +22,7 @@ namespace Shubbak.Design
         public string EndText = "";
         public string DevName = "";
         public string DevPhone = "";
+        public string DeniedText = "هذا البرنامج غير مخصص لهذا الجهاز.";
         public string WhatsApp = "";       // digits only, international, e.g. 201008090753
         public string WhatsAppText = "التجربة بتاعة البرنامج خلصت، وعايز أشترك.";
 
@@ -128,6 +129,38 @@ namespace Shubbak.Design
             catch
             {
                 try { MessageBox.Show(c.WelcomeText, c.WelcomeTitle, MessageBoxButtons.OK, MessageBoxIcon.Information, MessageBoxDefaultButton.Button1, MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign); } catch { }
+            }
+        }
+
+        // Wrong machine: the vendor's own message, his name and number, and one button that
+        // closes the program for good. Nothing else is shown and nothing opens.
+        public static void Denied(TrialCopy c)
+        {
+            if (c == null) c = new TrialCopy();
+            try
+            {
+                using (Form f = Frame(540, 270, true))
+                {
+                    f.Controls.Add(L("البرنامج مش هيشتغل على الجهاز ده", 18, 16, 504, 30, Blue, 12f, true));
+                    f.Controls.Add(L(c.DeniedText, 18, 54, 504, 100, Text, 10.5f, false));
+                    string who = c.Who;
+                    f.Controls.Add(L(who.Length > 0 ? "للتواصل: " + who : "", 18, 162, 504, 24, Blue, 10f, true));
+                    Button wa = B("تواصل مع المطور", 175, 206, 190, 36);
+                    wa.Click += delegate
+                    {
+                        string url = WhatsAppUrl(c);
+                        if (url.Length == 0) return;
+                        try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
+                        catch { try { Process.Start(url); } catch { } }
+                    };
+                    f.Controls.Add(wa);
+                    f.AcceptButton = wa;
+                    f.ShowDialog();
+                }
+            }
+            catch
+            {
+                try { MessageBox.Show(c.DeniedText, "شبّاك", MessageBoxButtons.OK, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button1, MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign); } catch { }
             }
         }
 

@@ -644,7 +644,11 @@ internal sealed class BuilderForm : Form
     private Label trialWelcomeTitleLabel, trialEndTitleLabel, trialWaLabel, trialWaMsgLabel;
     private TextBox trialWaBox, trialWaMsgBox;
     // Automatic backup presets for the customer app (empty = the customer is asked on first run).
-    private Label bkFolderLabel, bkTimeLabel;
+    private Label bkFolderLabel, bkTimeLabel, bkKeepLabel;
+    private SkinSpin bkKeepBox;
+    private Label devMsgLabel;
+    private TextBox devMsgBox;
+    private Button deniedPreviewBtn;
     private TextBox bkFolderBox, bkTimeBox;
     private Button bkBrowseBtn;
     private TextBox trialWelcomeBox, trialVideoBox, trialWelcomeTitleBox, trialEndTitleBox;
@@ -1210,7 +1214,14 @@ internal sealed class BuilderForm : Form
         };
         licCard.Controls.Add(bkBrowseBtn);
         bkTimeLabel = MakeLabel("ساعة النسخة اليومية (HH:mm)", 9f, FontStyle.Bold, Theme.Muted, new Point(14, 0)); licCard.Controls.Add(bkTimeLabel);
+        bkKeepLabel = MakeLabel("عدد النسخ المحفوظة (1 = نسخة واحدة بتتبدل كل يوم)", 9f, FontStyle.Bold, Theme.Muted, new Point(14, 0)); licCard.Controls.Add(bkKeepLabel);
+        bkKeepBox = new SkinSpin(); bkKeepBox.Minimum = 1; bkKeepBox.Maximum = 50; bkKeepBox.Value = 5; bkKeepBox.BackColor = Theme.Field; bkKeepBox.ForeColor = Theme.Text; licCard.Controls.Add(bkKeepBox);
         bkTimeBox = new TextBox(); bkTimeBox.RightToLeft = RightToLeft.No; bkTimeBox.BackColor = Theme.Field; bkTimeBox.ForeColor = Theme.Text; bkTimeBox.BorderStyle = BorderStyle.FixedSingle; bkTimeBox.Font = new Font("Consolas", 10f); bkTimeBox.Text = ""; licCard.Controls.Add(bkTimeBox);
+        devMsgLabel = MakeLabel("نص رسالة «الجهاز مش مطابق»", 9f, FontStyle.Bold, Theme.Muted, new Point(14, 0)); licCard.Controls.Add(devMsgLabel);
+        devMsgBox = TrialBox(Copy.DeviceMismatch, 66);
+        deniedPreviewBtn = LicMiniButton("معاينة رسالة الجهاز");
+        deniedPreviewBtn.Click += delegate { Shubbak.Design.TrialScreen.Denied(TrialCopyFromPage()); };
+        licCard.Controls.Add(deniedPreviewBtn);
         trialNote = MakeLabel("النسخة التجريبية مش مربوطة ببصمة جهاز: العد يبدأ أول مرة العميل يفتح النسخة، والتاريخ بيتحفظ في أكتر من مكان.", 8.5f, FontStyle.Regular, Theme.Hint, new Point(14, 0)); licCard.Controls.Add(trialNote);
         trialPreviewBtn = LicMiniButton("معاينة رسالة الانتهاء");
         trialPreviewBtn.Click += delegate { PreviewTrialScreen(); };
@@ -2248,6 +2259,7 @@ internal sealed class BuilderForm : Form
                 j.Folder = f;
                 if (appKind == AppKind.Php) { string sq = sqlBox.Text.Trim(); if (sq.Length > 0 && File.Exists(sq)) j.SqlPath = sq; string dn = dbNameBox.Text.Trim(); if (dn.Length > 0) j.DbName = dn; }
             }
+            AttachAndroidLicence(j);
             Image src = editedLogo ?? (Image)currentLogo;
             if (src != null) { string ip = Path.Combine(Path.GetTempPath(), "shubbak-icon-" + Guid.NewGuid().ToString("N") + ".png"); src.Save(ip, System.Drawing.Imaging.ImageFormat.Png); j.IconPath = ip; }
             string dname = creditBox.Text.Trim(); if (dname.Length == 0) dname = "My App";
@@ -2255,6 +2267,36 @@ internal sealed class BuilderForm : Form
             using (AndroidForm af = new AndroidForm(j, appKind == AppKind.Php, dname, ver)) af.ShowDialog(this);
         }
         catch (Exception ex) { Status("مشكلة في تصدير الأندرويد: " + ex.Message, false); }
+    }
+
+    // The phone gets the same words and the same rules the vendor set on step 6. With the
+    // licence switch off nothing is written, and the app opens exactly as before.
+    private void AttachAndroidLicence(AndroidJob j)
+    {
+        if (licEnable == null || !licEnable.Checked) return;
+        Shubbak.Design.TrialCopy tc = TrialCopyFromPage();
+        AndroidLicense.Block b = new AndroidLicense.Block();
+        b.Mode = licModeTrial.Checked ? "trial" : "sub";
+        b.Days = (int)trialDaysBox.Value;
+        foreach (string id in (licHwidBox.Text ?? "").Split(new[] { ',', '\r', '\n', ' ' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            string t = id.Trim();
+            if (t.Length > 0) b.Hwids.Add(t);
+        }
+        b.DevName = tc.DevName;
+        b.DevPhone = tc.DevPhone;
+        b.Wa = tc.WhatsApp;
+        b.WaMsg = tc.WhatsAppText;
+        b.DeniedText = tc.DeniedText;
+        b.WelcomeTitle = tc.WelcomeTitle;
+        b.WelcomeText = tc.WelcomeText;
+        b.WelcomeSecs = tc.WelcomeSeconds;
+        b.WelcomeMode = trialWelcomeAlways != null && trialWelcomeAlways.Checked ? "always" : "once";
+        b.VideoUrl = tc.VideoUrl;
+        b.EndTitle = tc.EndTitle;
+        b.EndText = tc.EndText;
+        j.LicenseJson = Encoding.UTF8.GetString(AndroidLicense.Json(b));
+        j.QrPng = AndroidLicense.QrPng(b.VideoUrl);
     }
 
     private void BuildExe(object sender, EventArgs e)
@@ -2539,19 +2581,24 @@ internal sealed class BuilderForm : Form
                 trialWelcomeModeLabel, trialWelcomeOnce, trialWelcomeAlways,
                 trialEndTitleLabel, trialEndTitleBox, trialMsgLabel, trialMsgBox,
                 trialWaLabel, trialWaBox, trialWaMsgLabel, trialWaMsgBox,
-                bkFolderLabel, bkFolderBox, bkBrowseBtn, bkTimeLabel, bkTimeBox })
+                bkFolderLabel, bkFolderBox, bkBrowseBtn, bkTimeLabel, bkTimeBox, bkKeepLabel, bkKeepBox,
+                devMsgLabel, devMsgBox, deniedPreviewBtn })
                 c.Visible = false;
             if (on)
             {
                 // Mode row first: the vendor picks a subscription or a trial.
                 licModeSub.SetBounds(R - 110, y, 110, 24); licModeSub.Visible = true;
                 licModeTrial.SetBounds(R - 110 - 8 - 150, y, 150, 24); licModeTrial.Visible = true; y += 34;
+                // The vendor's name and number and the "wrong machine" text are used by both
+                // modes, so they sit above the branch.
+                y = TrialField(trialDevLabel, trialDevBox, 26, y);
+                y = TrialField(trialPhoneLabel, trialPhoneBox, 26, y, 300);
+                y = TrialField(devMsgLabel, devMsgBox, 66, y);
+                deniedPreviewBtn.SetBounds(R - 200, y, 200, 32); deniedPreviewBtn.Visible = true; y += 42;
                 if (licModeTrial.Checked)
                 {
                     RightLabel(trialDaysLabel, R - 230, y, 220);
                     trialDaysBox.SetBounds(R - 230 - 8 - 110, y, 110, 24); trialDaysBox.Visible = true; y += 34;
-                    y = TrialField(trialDevLabel, trialDevBox, 26, y);
-                    y = TrialField(trialPhoneLabel, trialPhoneBox, 26, y, 300);
                     y = TrialField(trialWelcomeTitleLabel, trialWelcomeTitleBox, 44, y);
                     y = TrialField(trialWelcomeLabel, trialWelcomeBox, 66, y);
                     RightLabel(trialWelcomeSecsLabel, R - 230, y, 220);
@@ -2599,6 +2646,8 @@ internal sealed class BuilderForm : Form
                 bkBrowseBtn.SetBounds(14 + W - 92, y, 92, 26); bkBrowseBtn.Visible = true; y += 34;
                 RightLabel(bkTimeLabel, R - 230, y, 220);
                 bkTimeBox.SetBounds(R - 230 - 8 - 110, y, 110, 24); bkTimeBox.Visible = true; y += 34;
+                RightLabel(bkKeepLabel, R - 380, y, 370);
+                bkKeepBox.SetBounds(R - 380 - 8 - 110, y, 110, 24); bkKeepBox.Visible = true; y += 34;
             }
             licCard.SetBounds(0, 66, 690, y + 14);
             int sy = 40;
@@ -2748,6 +2797,17 @@ internal sealed class BuilderForm : Form
         l.Visible = true;
     }
 
+    // The developer's name, number and the "wrong machine" message: used by the trial
+    // screens and by the device check in a subscription build.
+    private string WhoCfgLines()
+    {
+        StringBuilder b = new StringBuilder();
+        b.Append("trialdev=" + CfgLine(trialDevBox.Text) + "\r\n");
+        b.Append("trialphone=" + CfgLine(trialPhoneBox.Text) + "\r\n");
+        b.Append("devicemsg=" + CfgLine(devMsgBox.Text) + "\r\n");
+        return b.ToString();
+    }
+
     // The optional backup presets, empty when the vendor leaves them blank.
     private string BackupCfgLines()
     {
@@ -2756,6 +2816,7 @@ internal sealed class BuilderForm : Form
         string time = CfgLine(bkTimeBox.Text);
         if (dir.Length > 0) b.Append("bkfolder=" + dir + "\r\n");
         if (time.Length > 0) b.Append("bktime=" + time + "\r\n");
+        b.Append("bkkeep=" + (int)bkKeepBox.Value + "\r\n");
         return b.ToString();
     }
 
@@ -2803,6 +2864,7 @@ internal sealed class BuilderForm : Form
         c.EndText = CfgLine(trialMsgBox.Text);
         c.DevName = CfgLine(trialDevBox.Text);
         c.DevPhone = CfgLine(trialPhoneBox.Text);
+        c.DeniedText = CfgLine(devMsgBox.Text);
         c.WhatsApp = CfgLine(trialWaBox.Text);
         c.WhatsAppText = CfgLine(trialWaMsgBox.Text);
         return c;
@@ -2824,8 +2886,7 @@ internal sealed class BuilderForm : Form
                 b.Append("licexp=none\r\n");
                 b.Append("trial=1\r\n");
                 b.Append("trialdays=" + (int)trialDaysBox.Value + "\r\n");
-                b.Append("trialdev=" + CfgLine(trialDevBox.Text) + "\r\n");
-                b.Append("trialphone=" + CfgLine(trialPhoneBox.Text) + "\r\n");
+                b.Append(WhoCfgLines());
                 b.Append("trialwelcometitle=" + CfgLine(trialWelcomeTitleBox.Text) + "\r\n");
                 b.Append("trialwelcome=" + CfgLine(trialWelcomeBox.Text) + "\r\n");
                 b.Append("trialwelcomesecs=" + (int)trialWelcomeSecs.Value + "\r\n");
@@ -2849,6 +2910,7 @@ internal sealed class BuilderForm : Form
             if (licAfterKind.SelectedIndex == 0) { string t = licAfterUrl.Text.Trim(); if (t.Length > 0 && !t.StartsWith("http", StringComparison.OrdinalIgnoreCase)) t = "https://" + t; b.Append("afterkind=url\r\nafterurl=" + t + "\r\n"); }
             else if (licAfterKind.SelectedIndex == 1 && File.Exists(licAfterHtml.Text)) b.Append("afterkind=html\r\nafterhtml64=" + Convert.ToBase64String(File.ReadAllBytes(licAfterHtml.Text)) + "\r\n");
             else b.Append("afterkind=msg\r\naftermsg=" + licAfterMsg.Text.Trim().Replace("\r", " ").Replace("\n", " ") + "\r\n");
+            b.Append(WhoCfgLines());
             b.Append(BackupCfgLines());
         }
         return b.ToString();

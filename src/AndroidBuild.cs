@@ -15,6 +15,8 @@ public class AndroidJob
     public string Folder, Url, SqlPath, DbName;   // SqlPath/DbName optional overrides (php)
     public string Name, Package, VersionName = "1.0"; public int VersionCode = 1;
     public string IconPath;
+    public string LicenseJson;          // assets/license.json the phone reads before opening
+    public byte[] QrPng;                // assets/welcome-qr.png (trial welcome card)
     public bool Apk = true, Aab = true;
     public List<string> Abis;           // null = all in template
     public string TemplateDir, OutDir, KeyDir;   // templates: php.apk php.aab static.apk ... ; KeyDir defaults to OutDir
@@ -327,6 +329,16 @@ public static class AndroidBuilder
         if (!j.Apk && !j.Aab) throw new Exception("Pick APK or AAB");
         Directory.CreateDirectory(j.OutDir);
         var o = new AndroidOpts { Package = j.Package, Name = j.Name, VersionName = j.VersionName, VersionCode = j.VersionCode, IconPng = IconFn(j.IconPath), Abis = j.Abis };
+        if (!string.IsNullOrEmpty(j.LicenseJson))
+        {
+            o.Payload["license.json"] = new UTF8Encoding(false).GetBytes(j.LicenseJson);
+            o.RemovePrefixes.Add("license.json");
+        }
+        if (j.QrPng != null && j.QrPng.Length > 0)
+        {
+            o.Payload["welcome-qr.png"] = j.QrPng;
+            o.RemovePrefixes.Add("welcome-qr.png");
+        }
         string k = j.Kind;
         if (k == "link")
         {

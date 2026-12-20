@@ -53,6 +53,10 @@ public class Main extends Activity {
     }
 
     void open() {
+        License.gate(this, new Runnable() { public void run() { openNow(); } });
+    }
+
+    void openNow() {
         shown = true;
         web = new WebView(this);
         WebSettings s = web.getSettings();

@@ -264,6 +264,7 @@ internal static partial class BundleProgram
         c.EndText = Cfg("trialmsg", "انتهت الفترة التجريبية للبرنامج. للاستمرار في الاستخدام كلّم المطوّر.");
         c.DevName = Cfg("trialdev", "");
         c.DevPhone = Cfg("trialphone", "");
+        c.DeniedText = Cfg("devicemsg", c.DeniedText);
         c.WhatsApp = Cfg("trialwa", "");
         c.WhatsAppText = Cfg("trialwamsg", c.WhatsAppText);
         return c;
@@ -326,9 +327,15 @@ internal static partial class BundleProgram
                 Shubbak.Design.TrialScreen.Ended(TrialCfg(), Cfg("db", "none") == "maria" ? (Func<string>)BackupDatabase : null);
                 return false;
             }
-            if (why == "device" || why == "offline" || why == "clock")
+            if (why == "device")
             {
-                string m = why == "device" ? "هذا البرنامج غير مخصص لهذا الجهاز." : why == "clock" ? "ساعة الجهاز اتغيّرت. صحّح التاريخ والوقت." : "محتاج اتصال بالإنترنت للتحقق من الاشتراك.";
+                // The vendor's message, his name and his number; then the app closes.
+                Shubbak.Design.TrialScreen.Denied(TrialCfg());
+                return false;
+            }
+            if (why == "offline" || why == "clock")
+            {
+                string m = why == "clock" ? "ساعة الجهاز اتغيّرت. صحّح التاريخ والوقت." : "محتاج اتصال بالإنترنت للتحقق من الاشتراك.";
                 ShowBlocked(m, Hwid());
                 return false;
             }

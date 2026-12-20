@@ -38,6 +38,7 @@ namespace Shubbak.Ui
         readonly TextBox trialEndTitleBox = MakeBox(Copy.TrialEndTitle);
         readonly TextBox bkFolderBox = MakeBox("مجلد النسخ الاحتياطي الافتراضي (فاضي = البرنامج يسأل العميل أول فتح)");
         readonly TextBox bkTimeBox = MakeBox("HH:mm");
+        readonly TextBox bkKeepBox = MakeBox("5");
         StackPanel bkBlock;
         readonly TextBox trialWaBox = MakeBox(Copy.WaNumber);
         readonly TextBox trialWaMsgBox = MakeBox(Copy.WaText);
@@ -48,6 +49,9 @@ namespace Shubbak.Ui
         Control trialWelcomeLabel, trialWelcomeSecsLabel, trialVideoLabel;
         Control trialWelcomeTitleLabel, trialEndTitleLabel;
         Control trialWaLabel, trialWaMsgLabel;
+        Control devMsgLabel;
+        readonly TextBox devMsgBox = MakeBox(Copy.DeviceMismatch);
+        Button deniedPreviewBtn;
         Button trialWelcomePreviewBtn;
         readonly CheckBox licBind = new CheckBox { Content = "ربط تلقائي بأول جهاز يفتح النسخة (لو القايمة فاضية)", FontSize = 11 };
         readonly ComboBox licAfter = new ComboBox { FontSize = 11, HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 260 };
@@ -169,6 +173,9 @@ namespace Shubbak.Ui
             trialWaMsgBox.Text = Copy.WaText;
             trialWaBox.Width = 300; trialWaBox.HorizontalAlignment = HorizontalAlignment.Right;
             trialWaBox.FontFamily = UiFont;
+            devMsgBox.Text = Copy.DeviceMismatch;
+            devMsgBox.AcceptsReturn = true; devMsgBox.TextWrapping = TextWrapping.Wrap; devMsgBox.Height = 66;
+            devMsgBox.HorizontalAlignment = HorizontalAlignment.Stretch;
             trialWaMsgBox.AcceptsReturn = true; trialWaMsgBox.TextWrapping = TextWrapping.Wrap; trialWaMsgBox.Height = 52;
             trialWaMsgBox.HorizontalAlignment = HorizontalAlignment.Stretch;
             trialWelcomeSecs.Text = Copy.TrialWelcomeSeconds.ToString();
@@ -217,6 +224,10 @@ namespace Shubbak.Ui
             StackPanel welcomePreviewRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
             welcomePreviewRow.Children.Add(welcomeBtn);
             trialEndTitleLabel = LabelR("عنوان رسالة انتهاء التجربة");
+            devMsgLabel = LabelR("نص رسالة «الجهاز مش مطابق»");
+            Button deniedBtn = MiniButton("معاينة رسالة الجهاز", 190);
+            deniedBtn.Click += (s, e) => PreviewTrialDenied();
+            deniedPreviewBtn = deniedBtn;
             trialWaLabel = LabelR("رقم واتساب المطوّر (بصيغة دولية: 201508090753)");
             trialWaMsgLabel = LabelR("رسالة واتساب الجاهزة");
 
@@ -228,10 +239,8 @@ namespace Shubbak.Ui
             StackPanel trialDaysRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Right };
             trialDaysRow.Children.Add(trialDaysBox); trialDaysRow.Children.Add(trialDaysLabel);
             trialBlock.Children.Add(trialDaysRow);
-            trialBlock.Children.Add(trialDevLabel);
-            trialBlock.Children.Add(trialDevBox);
-            trialBlock.Children.Add(trialPhoneLabel);
-            trialBlock.Children.Add(trialPhoneBox);
+            StackPanel deniedRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            deniedRow.Children.Add(deniedBtn);
             trialBlock.Children.Add(trialWelcomeTitleLabel);
             trialBlock.Children.Add(trialWelcomeTitleBox);
             trialBlock.Children.Add(trialWelcomeLabel);
@@ -256,6 +265,13 @@ namespace Shubbak.Ui
             trialBlock.Children.Add(previewRow);
             trialBlock.Children.Add(welcomePreviewRow);
             trialBlock.Children.Add(trialNote);
+            body.Children.Add(LabelR("اسم المطوّر"));
+            body.Children.Add(trialDevBox);
+            body.Children.Add(LabelR("رقم المطوّر"));
+            body.Children.Add(trialPhoneBox);
+            body.Children.Add(devMsgLabel);
+            body.Children.Add(devMsgBox);
+            body.Children.Add(deniedRow);
             body.Children.Add(trialBlock);
             subBlock = new StackPanel { Spacing = 8 };
             subBlock.Children.Add(daysRow);
@@ -291,10 +307,14 @@ namespace Shubbak.Ui
             bkFolderRow.Children.Add(bkFolderBox); bkFolderRow.Children.Add(bkBrowse);
             StackPanel bkTimeRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Right };
             bkTimeRow.Children.Add(bkTimeBox); bkTimeRow.Children.Add(LabelR("ساعة النسخة اليومية (HH:mm)"));
+            bkKeepBox.Text = "5"; bkKeepBox.Width = 100; bkKeepBox.HorizontalAlignment = HorizontalAlignment.Right;
+            StackPanel bkKeepRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Right };
+            bkKeepRow.Children.Add(bkKeepBox); bkKeepRow.Children.Add(LabelR("عدد النسخ المحفوظة (1 = نسخة واحدة بتتبدل كل يوم)"));
             bkBlock = new StackPanel { Spacing = 8 };
             bkBlock.Children.Add(LabelR("مجلد النسخ الاحتياطي الافتراضي (سيبه فاضي = البرنامج يسأل العميل أول فتح)"));
             bkBlock.Children.Add(bkFolderRow);
             bkBlock.Children.Add(bkTimeRow);
+            bkBlock.Children.Add(bkKeepRow);
             body.Children.Add(bkBlock);
             Border card = Card();
             card.Child = body;
@@ -513,6 +533,17 @@ namespace Shubbak.Ui
             return int.TryParse((s ?? "").Trim(), out v) ? v : fallback;
         }
 
+        // The developer's name, number and the "wrong machine" message: used by the trial
+        // screens and by the device check in a subscription build.
+        string WhoLines()
+        {
+            StringBuilder b = new StringBuilder();
+            b.Append("trialdev=" + CfgLine(trialDevBox.Text) + "\r\n");
+            b.Append("trialphone=" + CfgLine(trialPhoneBox.Text) + "\r\n");
+            b.Append("devicemsg=" + CfgLine(devMsgBox.Text) + "\r\n");
+            return b.ToString();
+        }
+
         // The optional backup presets, empty when the vendor leaves them blank.
         string BackupLines()
         {
@@ -521,6 +552,7 @@ namespace Shubbak.Ui
             string t = CfgLine(bkTimeBox.Text);
             if (dir.Length > 0) b.Append("bkfolder=" + dir + "\r\n");
             if (t.Length > 0) b.Append("bktime=" + t + "\r\n");
+            b.Append("bkkeep=" + Math.Max(1, Math.Min(50, Num(bkKeepBox.Text, 5))) + "\r\n");
             return b.ToString();
         }
 
@@ -605,6 +637,43 @@ namespace Shubbak.Ui
             w.ShowDialog(this);
         }
 
+        // The wrong-machine screen: the vendor's message, his name and number, «فاهمين».
+        void PreviewTrialDenied()
+        {
+            string dev = CfgLine(trialDevBox.Text);
+            string ph = CfgLine(trialPhoneBox.Text);
+            Window w = new Window
+            {
+                Title = "شبّاك",
+                Width = 540,
+                Height = 300,
+                Background = Br(Palette.Bg),
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                FontFamily = UiFont
+            };
+            StackPanel body = new StackPanel { Spacing = 10, Margin = new Thickness(22) };
+            body.Children.Add(Txt("البرنامج مش هيشتغل على الجهاز ده", 16, Br(Palette.Blue), true));
+            TextBlock m = Txt(CfgLine(devMsgBox.Text), 12, TextBrush);
+            m.TextWrapping = TextWrapping.Wrap;
+            body.Children.Add(m);
+            string who = dev + (ph.Length > 0 ? "  —  " + ph : "");
+            if (who.Trim().Length > 0) body.Children.Add(Txt("للتواصل: " + who, 11, Br(Palette.Blue), true));
+            Button wa = MakeButton("تواصل مع المطور");
+            wa.HorizontalAlignment = HorizontalAlignment.Center;
+            wa.Click += (s, e) =>
+            {
+                string digits = "";
+                foreach (char ch in CfgLine(trialWaBox.Text)) if (ch >= '0' && ch <= '9') digits += ch;
+                if (digits.Length == 0) return;
+                string text = CfgLine(trialWaMsgBox.Text);
+                string url = "https://wa.me/" + digits + (text.Length > 0 ? "?text=" + Uri.EscapeDataString(text) : "");
+                try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
+            };
+            body.Children.Add(wa);
+            w.Content = body;
+            w.ShowDialog(this);
+        }
+
         // The exact screen the customer's app shows when the trial runs out.
         void PreviewTrialScreen()
         {
@@ -665,8 +734,7 @@ namespace Shubbak.Ui
                     b.Append("licexp=none\r\n");
                     b.Append("trial=1\r\n");
                     b.Append("trialdays=" + Math.Max(1, Num(trialDaysBox.Text, 14)) + "\r\n");
-                    b.Append("trialdev=" + CfgLine(trialDevBox.Text) + "\r\n");
-                    b.Append("trialphone=" + CfgLine(trialPhoneBox.Text) + "\r\n");
+                    b.Append(WhoLines());
                     b.Append("trialwelcometitle=" + CfgLine(trialWelcomeTitleBox.Text) + "\r\n");
                     b.Append("trialwelcome=" + CfgLine(trialWelcomeBox.Text) + "\r\n");
                     b.Append("trialwelcomesecs=" + Math.Max(1, Num(trialWelcomeSecs.Text, 5)) + "\r\n");

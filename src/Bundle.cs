@@ -523,11 +523,22 @@ internal static partial class BundleProgram
     // The customer picks a folder and a time on the first run (or the vendor presets both on
     // step 6). The app dumps the database every day at that time, keeps the newest
     // BackupKeep files, and catches up on the next start when the machine was off.
-    const int BackupKeep = 5;
+    const int BackupKeepDefault = 5;
     private static string backupFolder, backupTime, backupLast;
     private static NotifyIcon tray;
 
     private static string BackupCfgPath() { return Path.Combine(root, "backup.cfg"); }
+
+    // How many files to keep. The vendor sets it on step 6; 1 means the new file replaces the
+    // old one every day, 5 keeps a rolling set.
+    private static int KeepCount()
+    {
+        int n = BackupKeepDefault;
+        if (!int.TryParse(Cfg("bkkeep", "5"), out n)) n = BackupKeepDefault;
+        if (n < 1) n = 1;
+        if (n > 50) n = 50;
+        return n;
+    }
 
     private static void LoadBackupCfg()
     {
@@ -736,7 +747,8 @@ internal static partial class BundleProgram
         {
             string[] files = Directory.GetFiles(dir, "shubbak-backup-*.zip");
             Array.Sort(files, StringComparer.OrdinalIgnoreCase);
-            for (int i = 0; i < files.Length - BackupKeep; i++)
+            int keep = KeepCount();
+            for (int i = 0; i < files.Length - keep; i++)
             {
                 try { File.Delete(files[i]); Log("backup pruned: " + files[i]); } catch { }
             }

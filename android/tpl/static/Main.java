@@ -16,6 +16,10 @@ public class Main extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        License.gate(this, new Runnable() { public void run() { start(b); } });
+    }
+
+    private void start(Bundle b) {
         box = new FrameLayout(this); box.setBackgroundColor(0xFF0B1B2E);
         web = new WebView(this); box.addView(web, new FrameLayout.LayoutParams(-1, -1)); setContentView(box);
         box.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
