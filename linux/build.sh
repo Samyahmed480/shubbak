@@ -47,7 +47,7 @@ $DOTNET "$CSC" $COMMON -target:winexe -win32res:build/ver.res -main:BundleProgra
 $DOTNET "$CSC" $COMMON -target:winexe -win32res:build/ver_icon.res $REFS $GUI -out:app/Res/SetupApp.exe $S/Setup.cs
 # The hardware-ID tool the vendor sends to customers: embedded in the Ubuntu app so the
 # "save the fingerprint tool" button can hand it over without a download.
-$DOTNET "$CSC" $COMMON -target:exe $REFS $GUI -r:$REF/System.Management.dll \
+$DOTNET "$CSC" $COMMON -target:winexe $REFS $GUI -r:$REF/System.Management.dll \
   -out:app/Res/HwidTool.exe $S/HwidWin.cs ../shared/Hwid.cs ../tools/hwid/HwidTool.cs
 
 echo "== 3. the Linux app"
