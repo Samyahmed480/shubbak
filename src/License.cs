@@ -9,7 +9,7 @@ using Microsoft.Win32;
 using Shubbak.Hwid;
 
 // Subscription / license gate for bundle apps. Config keys in shubbak.cfg:
-// lic=1 licexp=days|date|none licdays=30 licdate=yyyy-MM-dd licdev=1 licmode=offline|server licurl=... licgrace=3
+// lic=1 licexp=days|date|none licdays=30 licdate=yyyy-MM-dd licdev=1 lichwid=ABCD-... licbind=0|1
 // afterkind=url|html|msg afterurl=... aftermsg=... afterhtml64=<base64>
 internal static partial class BundleProgram
 {
@@ -37,55 +37,14 @@ internal static partial class BundleProgram
 
     private static long Tk(Dictionary<string, string> d, string k) { string v; long r; return d.TryGetValue(k, out v) && long.TryParse(v, out r) ? r : 0; }
 
-    // null = allowed, otherwise a short reason: expired | clock | device | offline
+    // null = allowed, otherwise a short reason: expired | clock | device
     internal static string LicenseCheck(DateTime nowUtc)
     {
         string sp = Path.Combine(root, "lic.dat");
         Dictionary<string, string> st = LoadState(sp);
         long now = nowUtc.Ticks;
         string hwid = Hwid();
-        string mode = Cfg("licmode", "offline");
-
-        // Apps built before the hardware fingerprint kept the old MachineGuid hash in
-        // "dev" and nothing in "hwid": adopt the new fingerprint once, keep the old value
-        // for the record, and never block an existing customer.
-        if (!st.ContainsKey("hwid") && st.ContainsKey("dev") && hwid.Length > 0)
-        {
-            st["legacy"] = st["dev"];
-            st["hwid"] = hwid;
-            SaveState(sp, st);
-        }
-
-        if (mode == "server")
-        {
-            string url = Cfg("licurl", "");
-            string q = (url.Contains("?") ? "&" : "?") + "lic=" + Uri.EscapeDataString(Cfg("id", "app"))
-                     + "&dev=" + Uri.EscapeDataString(hwid) + "&hwid=" + Uri.EscapeDataString(hwid)
-                     + "&max=" + Cfg("licdev", "1");
-            try
-            {
-                using (WebClient w = new WebClient())
-                {
-                    w.Encoding = Encoding.UTF8;
-                    string body = w.DownloadString(url + q);
-                    Dictionary<string, string> r = new Dictionary<string, string>();
-                    foreach (string l in body.Replace("\r", "").Split('\n')) { int e = l.IndexOf('='); if (e > 0) r[l.Substring(0, e).Trim()] = l.Substring(e + 1).Trim(); }
-                    if (r.ContainsKey("ok") && r["ok"] == "1") { st["lastok"] = now.ToString(); SaveState(sp, st); return null; }
-                    string why = r.ContainsKey("reason") ? r["reason"] : "expired";
-                    return (why == "device" || why == "hwid") ? "device" : "expired";
-                }
-            }
-            catch (Exception ex)
-            {
-                Log("license server unreachable: " + ex.Message);
-                int grace = 7; int.TryParse(Cfg("licgrace", "7"), out grace);
-                long lastok = Tk(st, "lastok");
-                if (lastok > 0 && now - lastok <= TimeSpan.FromDays(grace).Ticks && now >= lastok) return null;
-                return "offline";
-            }
-        }
-
-        // offline: the Hardware ID the builder wrote into the app is the rule
+        // Fully offline: the Hardware ID the builder wrote into the app is the rule
         string want = WantHwid();
         if (want.Length > 0)
         {

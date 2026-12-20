@@ -616,13 +616,13 @@ internal sealed class BuilderForm : Form
     private Panel pageSrv; private NavButton navSrv; private Label sumServer; private Panel srvHost;
     private Panel buildHost; private SkinScroll buildScroll;
     private Panel wizBar; private Button wizNext, wizBack; private Label wizHint; private int curStep;
-    private Button licHelpBtn, licSaveBtn; private ProgBar progBar; private Label licDevLabel, licModeLabel, licNoteOffline, licNoteServer, licAfterLabel, licNameLabel;
+    private ProgBar progBar; private Label licNoteOffline, licAfterLabel, licNameLabel;
     private TextBox licAfterUrl, licAfterMsg, licAfterHtml;
     private RadioButton licRDays, licRDate, licRNone;
-    private SkinSpin licDaysBox, licDevBox;
+    private SkinSpin licDaysBox;
     private DateTimePicker licDatePick;
-    private SkinCombo licMode, licAfterKind, licOutKind;
-    private TextBox licUrl, licSetupName;
+    private SkinCombo licAfterKind, licOutKind;
+    private TextBox licSetupName;
     private TextBox licHwidBox;
     private Button licHwidRead;
     private CheckBox licBindCheck;
@@ -1142,11 +1142,6 @@ internal sealed class BuilderForm : Form
         foreach (RadioButton rb in new[] { licRDays, licRDate, licRNone }) { rb.ForeColor = Theme.Text; rb.RightToLeft = RightToLeft.Yes; rb.CheckedChanged += delegate { LayoutLic(); }; licCard.Controls.Add(rb); }
         licDaysBox = new SkinSpin(); licDaysBox.Minimum = 0; licDaysBox.Maximum = 3650; licDaysBox.Value = 30; licDaysBox.BackColor = Theme.Field; licDaysBox.ForeColor = Theme.Text; licCard.Controls.Add(licDaysBox);
         licDatePick = new DateTimePicker(); licDatePick.Format = DateTimePickerFormat.Short; licDatePick.Value = DateTime.Today.AddDays(30); licCard.Controls.Add(licDatePick);
-        licDevLabel = MakeLabel("عدد الأجهزة المسموحة", 9f, FontStyle.Bold, Theme.Muted, new Point(14, 0)); licCard.Controls.Add(licDevLabel);
-        licDevBox = new SkinSpin(); licDevBox.Minimum = 1; licDevBox.Maximum = 999; licDevBox.Value = 1; licDevBox.BackColor = Theme.Field; licDevBox.ForeColor = Theme.Text; licCard.Controls.Add(licDevBox);
-        licDevBox.ValueChanged += delegate { LayoutLic(); };
-        licModeLabel = MakeLabel("طريقة التحقق", 9f, FontStyle.Bold, Theme.Muted, new Point(14, 0)); licCard.Controls.Add(licModeLabel);
-        licMode = new SkinCombo(); licMode.Items.AddRange(new object[] { "بدون سيرفر (جهاز واحد، أوفلاين)", "سيرفر PHP (رابط check.php)" }); licMode.SelectedIndex = 0; licMode.RightToLeft = RightToLeft.Yes; licMode.SelectedIndexChanged += delegate { LayoutLic(); }; licCard.Controls.Add(licMode);
         // Hardware ID: the customer's machine fingerprint, read with Shubbak-HWID.exe.
         licHwidLabel = MakeLabel("Hardware ID للعميل (من أداة Shubbak-HWID.exe)", 9f, FontStyle.Bold, Theme.Muted, new Point(14, 0)); licCard.Controls.Add(licHwidLabel);
         licHwidBox = new TextBox(); licHwidBox.RightToLeft = RightToLeft.No; licHwidBox.BackColor = Theme.Field; licHwidBox.ForeColor = Theme.Text; licHwidBox.BorderStyle = BorderStyle.FixedSingle; licHwidBox.CharacterCasing = CharacterCasing.Upper; licHwidBox.Font = Theme.F(10f, FontStyle.Bold); licHwidBox.TextChanged += delegate { licHwidBox.ForeColor = licHwidBox.Text.Trim().Length == 0 || Fingerprint.Valid(licHwidBox.Text) ? Theme.Text : Theme.Red; }; licCard.Controls.Add(licHwidBox);
@@ -1161,13 +1156,7 @@ internal sealed class BuilderForm : Form
         licBindCheck = LicCheck("ربط تلقائي أول تشغيل (لو الخانة فوق فاضية)", false); licCard.Controls.Add(licBindCheck);
         licGraceLabel = MakeLabel("أيام السماح لو النت قطع", 9f, FontStyle.Bold, Theme.Muted, new Point(14, 0)); licCard.Controls.Add(licGraceLabel);
         licGraceBox = new SkinSpin(); licGraceBox.Minimum = 0; licGraceBox.Maximum = 90; licGraceBox.Value = 7; licGraceBox.BackColor = Theme.Field; licGraceBox.ForeColor = Theme.Text; licCard.Controls.Add(licGraceBox);
-        licHelpBtn = new Button(); licHelpBtn.Text = "؟  إزاي يشتغل السيرفر"; licHelpBtn.FlatStyle = FlatStyle.Flat; licHelpBtn.FlatAppearance.BorderColor = Theme.Orange; licHelpBtn.FlatAppearance.BorderSize = 1; licHelpBtn.BackColor = Color.FromArgb(9, 26, 47); licHelpBtn.ForeColor = Theme.Orange; licHelpBtn.Font = Theme.F(9f, FontStyle.Bold); licHelpBtn.Cursor = Cursors.Hand; licHelpBtn.RightToLeft = RightToLeft.Yes;
-        licSaveBtn = new Button(); licSaveBtn.Text = "حفظ ملف السيرفر"; licSaveBtn.FlatStyle = FlatStyle.Flat; licSaveBtn.FlatAppearance.BorderColor = Theme.Blue; licSaveBtn.FlatAppearance.BorderSize = 1; licSaveBtn.BackColor = Color.FromArgb(9, 26, 47); licSaveBtn.ForeColor = Theme.BlueLight; licSaveBtn.Font = Theme.F(9f, FontStyle.Bold); licSaveBtn.Cursor = Cursors.Hand; licSaveBtn.RightToLeft = RightToLeft.Yes;
-        licSaveBtn.Click += delegate { SaveServerFile(); }; licCard.Controls.Add(licSaveBtn);
-        licHelpBtn.Click += delegate { using (ServerGuideForm gf = new ServerGuideForm(ServerPhp)) gf.ShowDialog(this); }; licCard.Controls.Add(licHelpBtn);
-        licUrl = new TextBox(); licUrl.RightToLeft = RightToLeft.No; licUrl.BackColor = Theme.Field; licUrl.ForeColor = Theme.Text; licUrl.BorderStyle = BorderStyle.FixedSingle; licUrl.Text = ""; licCard.Controls.Add(licUrl);
         licNoteOffline = MakeLabel("أوفلاين: بيقفل البرنامج على جهاز واحد ويتحقق من التاريخ فقط. العدد 2+ محتاج سيرفر.", 8.25f, FontStyle.Regular, Theme.Hint, new Point(14, 0)); licCard.Controls.Add(licNoteOffline);
-        licNoteServer = MakeLabel("الصق رابط license-server.php بعد رفعه على استضافتك (مثال: https://yoursite.com/license-server.php). الزرار اللي جنب الخانة بيشرح الخطوات.", 8.25f, FontStyle.Regular, Theme.Hint, new Point(14, 0)); licCard.Controls.Add(licNoteServer);
         licAfterLabel = MakeLabel("بعد انتهاء الاشتراك يفتح", 9f, FontStyle.Bold, Theme.Muted, new Point(14, 0)); licCard.Controls.Add(licAfterLabel);
         licAfterKind = new SkinCombo(); licAfterKind.Items.AddRange(new object[] { "رابط موقع", "صفحة HTML (ملف)", "رسالة جاهزة" }); licAfterKind.SelectedIndex = 0; licAfterKind.RightToLeft = RightToLeft.Yes; licAfterKind.SelectedIndexChanged += delegate { LayoutLic(); }; licCard.Controls.Add(licAfterKind);
         licAfterUrl = new TextBox(); licAfterUrl.RightToLeft = RightToLeft.No; licAfterUrl.BackColor = Theme.Field; licAfterUrl.ForeColor = Theme.Text; licAfterUrl.BorderStyle = BorderStyle.FixedSingle; licAfterUrl.Text = ""; licCard.Controls.Add(licAfterUrl);
@@ -2402,28 +2391,6 @@ internal sealed class BuilderForm : Form
     }
 
     // Shows only the controls that belong to the chosen options and stacks them from the top.
-    private void SaveServerFile()
-    {
-        try
-        {
-            string target = Environment.GetEnvironmentVariable("SHUBBAK_TEST_SAVE");
-            if (string.IsNullOrEmpty(target))
-            {
-                using (SaveFileDialog sfd = new SaveFileDialog())
-                {
-                    sfd.Title = "احفظ license-server.php فين؟"; sfd.Filter = "PHP|*.php"; sfd.FileName = "license-server.php";
-                    if (sfd.ShowDialog(this) != DialogResult.OK) return;
-                    target = sfd.FileName;
-                }
-            }
-            File.WriteAllText(target, ServerPhp.Replace("\r\n", "\n"), new UTF8Encoding(false));
-            Status("اتحفظ ملف السيرفر: " + target, true);
-            if (Environment.GetEnvironmentVariable("SHUBBAK_TEST_SAVE") == null)
-                MessageBox.Show("اتحفظ الملف هنا:\n" + target + "\n\nإزاي تستخدمه:\n1) ارفع الملف على استضافتك (مجلد public_html مثلاً) من لوحة الاستضافة أو FTP.\n2) افتح الرابط في المتصفح. لازم يظهر سطرين: ok=0 و reason=bad. ده معناه إن الملف شغال (طلب من غير بيانات).\n3) الصق الرابط الكامل (https://موقعك/license-server.php) في خانة رابط السيرفر هنا.\n\nالملف بيحفظ بيانات التراخيص جنبه، فلازم المجلد يكون قابل للكتابة.", "شبّاك", MessageBoxButtons.OK, MessageBoxIcon.Information, MessageBoxDefaultButton.Button1, MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
-        }
-        catch (Exception ex) { Status("مقدرتش أحفظ الملف: " + ex.Message, false); }
-    }
-
     private void LayoutLic()
     {
         try
@@ -2431,16 +2398,13 @@ internal sealed class BuilderForm : Form
             int R = 676, y = 40;
             licEnable.SetBounds(360, y, 316, 24); y += 34;
             bool on = licEnable.Checked;
-            foreach (Control c in new Control[] { licRDays, licRDate, licRNone, licDaysBox, licDatePick, licDevLabel, licDevBox, licModeLabel, licMode, licHelpBtn, licSaveBtn, licUrl, licNoteOffline, licNoteServer, licAfterLabel, licAfterKind, licAfterUrl, licAfterMsg, licAfterHtml, licHwidLabel, licHwidBox, licHwidRead, licBindCheck, licGraceLabel, licGraceBox })
+            foreach (Control c in new Control[] { licRDays, licRDate, licRNone, licDaysBox, licDatePick, licNoteOffline, licAfterLabel, licAfterKind, licAfterUrl, licAfterMsg, licAfterHtml, licHwidLabel, licHwidBox, licHwidRead, licBindCheck, licGraceLabel, licGraceBox })
                 c.Visible = false;
             if (on)
             {
                 licRDays.SetBounds(480, y, 196, 24); licRDays.Visible = true; licDaysBox.SetBounds(340, y, 100, 24); licDaysBox.Visible = licRDays.Checked; y += 30;
                 licRDate.SetBounds(480, y, 196, 24); licRDate.Visible = true; licDatePick.SetBounds(300, y, 140, 24); licDatePick.Visible = licRDate.Checked; y += 30;
                 licRNone.SetBounds(480, y, 196, 24); licRNone.Visible = true; y += 40;
-                licDevLabel.Visible = true; licDevLabel.Location = new Point(14, y + 2); licDevBox.SetBounds(560, y, 110, 24); licDevBox.Visible = true; y += 40;
-                bool server = licMode.SelectedIndex == 1;
-                licModeLabel.Visible = true; licModeLabel.Location = new Point(14, y + 2); licMode.SetBounds(380, y, 290, 24); licMode.Visible = true; y += 34; licSaveBtn.SetBounds(484, y - 1, 186, 28); licSaveBtn.Visible = true; licHelpBtn.SetBounds(306, y - 1, 170, 28); licHelpBtn.Visible = true; y += 36;
                 // Hardware ID + binding + grace
                 licHwidLabel.Visible = true; licHwidLabel.Location = new Point(14, y + 2);
                 licHwidBox.SetBounds(380, y, 290, 26); licHwidBox.Visible = true;
@@ -2448,8 +2412,7 @@ internal sealed class BuilderForm : Form
                 licBindCheck.SetBounds(380, y, 290, 24); licBindCheck.Visible = true;
                 licGraceLabel.Visible = true; licGraceLabel.Location = new Point(14, y + 2);
                 licGraceBox.SetBounds(306, y, 60, 24); licGraceBox.Visible = true; y += 34;
-                if (server) { licUrl.SetBounds(14, y, 656, 24); licUrl.Visible = true; y += 30; licNoteServer.Location = new Point(14, y); licNoteServer.Visible = true; y += 26; }
-                else { licNoteOffline.Location = new Point(14, y); licNoteOffline.Visible = true; y += 26; }
+                licNoteOffline.Location = new Point(14, y); licNoteOffline.Visible = true; y += 26;
                 y += 10;
                 licAfterLabel.Visible = true; licAfterLabel.Location = new Point(14, y + 2); licAfterKind.SetBounds(480, y, 190, 24); licAfterKind.Visible = true; y += 34;
                 if (licAfterKind.SelectedIndex == 0) { licAfterUrl.SetBounds(14, y, 656, 24); licAfterUrl.Visible = true; y += 30; }
@@ -2482,13 +2445,9 @@ internal sealed class BuilderForm : Form
             b.Append("licexp=" + (licRDays.Checked ? "days" : licRDate.Checked ? "date" : "none") + "\r\n");
             b.Append("licdays=" + (int)licDaysBox.Value + "\r\n");
             b.Append("licdate=" + licDatePick.Value.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) + "\r\n");
-            b.Append("licdev=" + (int)licDevBox.Value + "\r\n");
-            b.Append("licmode=" + (licMode.SelectedIndex == 1 ? "server" : "offline") + "\r\n");
-            if (licMode.SelectedIndex == 1) b.Append("licurl=" + licUrl.Text.Trim() + "\r\n");
             string wantHwid = Fingerprint.Normalize(licHwidBox.Text);
             if (wantHwid.Length > 0) b.Append("lichwid=" + wantHwid + "\r\n");
             if (licBindCheck.Checked) b.Append("licbind=1\r\n");
-            b.Append("licgrace=" + (int)licGraceBox.Value + "\r\n");
             if (licAfterKind.SelectedIndex == 0) { string t = licAfterUrl.Text.Trim(); if (t.Length > 0 && !t.StartsWith("http", StringComparison.OrdinalIgnoreCase)) t = "https://" + t; b.Append("afterkind=url\r\nafterurl=" + t + "\r\n"); }
             else if (licAfterKind.SelectedIndex == 1 && File.Exists(licAfterHtml.Text)) b.Append("afterkind=html\r\nafterhtml64=" + Convert.ToBase64String(File.ReadAllBytes(licAfterHtml.Text)) + "\r\n");
             else b.Append("afterkind=msg\r\naftermsg=" + licAfterMsg.Text.Trim().Replace("\r", " ").Replace("\n", " ") + "\r\n");
@@ -2496,86 +2455,6 @@ internal sealed class BuilderForm : Form
         return b.ToString();
     }
 
-    internal const string ServerPhp = @"<?php
-// license-server.php : upload next to your site, set the URL in Shubbak. Data in licenses.json (keep it private).
-// Optional admin: set $ADMIN_KEY to a long random string, then from the browser:
-//   ?admin=KEY&lic=LICENSE_ID&sethwid=ABCD-1234-EFGH-5678   -> set / change the customer's Hardware ID
-//   ?admin=KEY&lic=LICENSE_ID&clearhwid=1                   -> unbind (customer changed machine)
-//   ?admin=KEY&lic=LICENSE_ID&info=1                        -> read the record
-// Every Hardware ID change is appended to ""changes"" with its date, so you can see how
-// many times a customer changed machines.
-header('Content-Type: text/plain; charset=utf-8');
-$ADMIN_KEY = '';   // leave empty to disable the admin actions
-$EXPIRES = [ /* 'LICENSE_ID' => '2026-12-31', */ ];
-
-function fail($why) { echo ""ok=0\nreason="" . $why . ""\n""; exit; }
-function save($file, $db) { file_put_contents($file, json_encode($db, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES), LOCK_EX); }
-function rec($db, $lic) {
-    if (!isset($db[$lic]) || !is_array($db[$lic])) return [];
-    $r = $db[$lic];
-    if (!isset($r['devices'])) { $r = ['devices' => array_values(array_filter($r, 'is_string'))]; }
-    if (!isset($r['changes'])) $r['changes'] = [];
-    return $r;
-}
-
-$lic  = preg_replace('/[^a-zA-Z0-9_-]/', '', $_GET['lic'] ?? '');
-$dev  = preg_replace('/[^A-Za-z0-9]/', '', $_GET['dev'] ?? '');
-$hwid = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $_GET['hwid'] ?? ''));
-$bind = (int)($_GET['bind'] ?? 0);
-$max  = max(1, (int)($_GET['max'] ?? 1));
-$file = __DIR__ . '/licenses.json';
-$db   = is_file($file) ? (json_decode(file_get_contents($file), true) ?: []) : [];
-
-$admin = $_GET['admin'] ?? '';
-if ($admin !== '' && $ADMIN_KEY !== '' && hash_equals($ADMIN_KEY, $admin)) {
-    if ($lic === '') fail('bad');
-    $r = rec($db, $lic);
-    if (isset($_GET['sethwid'])) {
-        $new = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $_GET['sethwid']));
-        $old = $r['hwid'] ?? '';
-        $r['hwid'] = $new;
-        $r['changes'][] = ['at' => date('Y-m-d H:i:s'), 'from' => $old, 'to' => $new];
-        if ($new !== '' && !in_array($new, $r['devices'])) $r['devices'][] = $new;
-        $db[$lic] = $r; save($file, $db);
-        echo ""ok=1\nhwid="" . $new . ""\nchanges="" . count($r['changes']) . ""\n""; exit;
-    }
-    if (isset($_GET['clearhwid'])) {
-        $old = $r['hwid'] ?? '';
-        unset($r['hwid']);
-        $r['changes'][] = ['at' => date('Y-m-d H:i:s'), 'from' => $old, 'to' => ''];
-        $db[$lic] = $r; save($file, $db);
-        echo ""ok=1\nhwid=\nchanges="" . count($r['changes']) . ""\n""; exit;
-    }
-    if (isset($_GET['info'])) {
-        echo ""ok=1\nhwid="" . ($r['hwid'] ?? '') . ""\ndevices="" . count($r['devices']) . ""\nchanges="" . count($r['changes']) . ""\n""; exit;
-    }
-    fail('bad');
-}
-
-if ($lic === '' || ($dev === '' && $hwid === '')) fail('bad');
-if (isset($EXPIRES[$lic]) && date('Y-m-d') > $EXPIRES[$lic]) fail('expired');
-
-$r = rec($db, $lic);
-$want = $r['hwid'] ?? '';
-if ($want !== '') {
-    if ($hwid === '') fail('hwid');      // the app could not read its own fingerprint
-    if ($hwid !== $want) fail('hwid');   // a different machine
-} else if ($bind === 1 && $hwid !== '') {
-    $r['hwid'] = $hwid;                  // first-run binding, only when the app allows it
-}
-
-$key = $hwid !== '' ? $hwid : $dev;
-if (!in_array($key, $r['devices'])) {
-    if (count($r['devices']) >= $max) fail('device');
-    $r['devices'][] = $key;
-}
-$r['last_seen'] = date('Y-m-d H:i:s');
-$r['last_hwid'] = $hwid;
-$db[$lic] = $r;
-save($file, $db);
-echo ""ok=1\n"";
-
-";
 
     private void BuildBundle()
     {
@@ -2640,11 +2519,6 @@ echo ""ok=1\n"";
             }
             if (licEnable.Checked)
             {
-                if (licMode.SelectedIndex == 1)
-                {
-                    string lu = licUrl.Text.Trim();
-                    if (!(lu.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || lu.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) || lu.Length < 12) { Status("اكتب رابط السيرفر كامل (مثال: https://yoursite.com/license-server.php) في صفحة الاشتراك.", false); ShowSection(6); return; }
-                }
                 if (licAfterKind.SelectedIndex == 0 && licAfterUrl.Text.Trim().Length == 0) { Status("اكتب الرابط اللي يفتح بعد انتهاء الاشتراك (مثال: https://yoursite.com/renew) في صفحة الاشتراك.", false); ShowSection(6); return; }
                 if (licAfterKind.SelectedIndex == 2 && licAfterMsg.Text.Trim().Length == 0) { Status("اكتب رسالة انتهاء الاشتراك في صفحة الاشتراك.", false); ShowSection(6); return; }
             }
@@ -2689,7 +2563,7 @@ echo ""ok=1\n"";
             Runtimes.Win7 = phpVer.StartsWith("7.");
             if (licEnable.Checked && licAfterKind.SelectedIndex == 1 && !File.Exists(licAfterHtml.Text)) { Status("اختار ملف HTML بتاع صفحة انتهاء الاشتراك.", false); ShowSection(6); return; }
             if (licEnable.Checked && licHwidBox.Text.Trim().Length > 0 && !Fingerprint.Valid(licHwidBox.Text)) { Status("الـHardware ID مش مظبوط. لازم يبقى 16 رمز بالشكل ABCD-1234-EFGH-5678 (أو نفس الرقم من غير شرطات).", false); ShowSection(6); return; }
-            int outKind = licOutKind.SelectedIndex; string setupName = licSetupName.Text.Trim(); bool lDesk = licDesk.Checked, lMenu = licMenu.Checked, lUn = licUninst.Checked; bool serverMode = licEnable.Checked && licMode.SelectedIndex == 1;
+            int outKind = licOutKind.SelectedIndex; string setupName = licSetupName.Text.Trim(); bool lDesk = licDesk.Checked, lMenu = licMenu.Checked, lUn = licUninst.Checked;
             string licCfgText = BuildLicenseCfg(null);
             if (lanCheck != null && lanCheck.Checked)
             {
@@ -2750,7 +2624,6 @@ echo ""ok=1\n"";
                         SetupBuilder.Make(GetEmbeddedLauncher("SetupApp.exe"), appOut, setupPath, nm, s.Id, BuildCore.AppVersion, credit, lDesk, lMenu, lUn, ico);
                         if (outKind == 1) { try { File.Delete(appOut); } catch { } }
                     }
-                    if (serverMode) { try { File.WriteAllText(Path.Combine(Path.GetDirectoryName(outPath), "license-server.php"), ServerPhp.Replace("\r\n", "\n"), new UTF8Encoding(false)); } catch { } }
                     IconRefresh.AfterBuild(outPath);
                 }
                 catch (Exception ex) { err = ex.Message; errEx = ex; }
