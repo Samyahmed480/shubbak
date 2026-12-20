@@ -17,7 +17,7 @@ REFS="-r:$REF/mscorlib.dll -r:$REF/System.dll -r:$REF/System.Core.dll"
 GUI="-r:$REF/System.Drawing.dll -r:$REF/System.Windows.Forms.dll"
 
 $DOTNET $CSC $COMMON -target:winexe -win32res:build/ver.res $REFS $GUI -out:out/SiteApp.exe src/Launcher.cs
-$DOTNET $CSC $COMMON -target:winexe -win32res:build/ver.res -main:BundleProgram $REFS $GUI -r:$REF/System.IO.Compression.dll -r:$REF/System.IO.Compression.FileSystem.dll -r:$REF/System.Management.dll -r:$REF/Facades/System.Runtime.dll -resource:build/qrcode.js,qrcode.js -out:out/BundleApp.exe src/Launcher.cs src/Bundle.cs src/License.cs src/Compat.cs src/Lan.cs src/Qr.cs src/HwidWin.cs shared/Hwid.cs
+$DOTNET $CSC $COMMON -target:winexe -win32res:build/ver.res -main:BundleProgram $REFS $GUI -r:$REF/System.IO.Compression.dll -r:$REF/System.IO.Compression.FileSystem.dll -r:$REF/System.Management.dll -r:$REF/Facades/System.Runtime.dll -resource:build/qrcode.js,qrcode.js -out:out/BundleApp.exe src/Launcher.cs src/Bundle.cs src/License.cs shared/TrialDialog.cs shared/BackupDialog.cs src/Compat.cs src/Lan.cs src/Qr.cs src/HwidWin.cs shared/Hwid.cs
 $DOTNET $CSC $COMMON -target:winexe -win32res:build/ver_icon.res $REFS $GUI -out:out/SetupApp.exe src/Setup.cs
 # The standalone hardware-ID tool: a customer runs it and reads the four groups out to
 # you, and you put them in the subscription's Hardware ID field.
@@ -48,5 +48,5 @@ $DOTNET $CSC $COMMON -target:winexe $REFS $GUI \
   -resource:build/shubbak.ico,shubbak.ico \
   -resource:out/Shubbak-HWID.exe,hwidtool.exe \
   -resource:android/embed/link.apk,tpl.link.apk -resource:android/embed/link.aab,tpl.link.aab -resource:android/embed/static.apk,tpl.static.apk -resource:android/embed/static.aab,tpl.static.aab \
-  -out:out/Shubbak-v$VER.exe src/HwidWin.cs shared/Hwid.cs src/Program.cs src/LogoEditor.cs src/BuildCore.cs src/ImageLoader.cs src/BundleBuild.cs src/Runtimes.cs src/ConfigRewrite.cs src/DropKit.cs src/AutoDetect.cs src/VersionRes.cs src/Skin.cs src/AssetBundler.cs src/AndroidBuild.cs src/AndroidPack.cs src/AndroidForm.cs src/PhpScan.cs shared/UiSpec.cs
+  -out:out/Shubbak-v$VER.exe src/HwidWin.cs shared/Hwid.cs shared/TrialDialog.cs src/Qr.cs src/Program.cs src/LogoEditor.cs src/BuildCore.cs src/ImageLoader.cs src/BundleBuild.cs src/Runtimes.cs src/ConfigRewrite.cs src/DropKit.cs src/AutoDetect.cs src/VersionRes.cs src/Skin.cs src/AssetBundler.cs src/AndroidBuild.cs src/AndroidPack.cs src/AndroidForm.cs src/PhpScan.cs shared/UiSpec.cs
 ls -la out/
