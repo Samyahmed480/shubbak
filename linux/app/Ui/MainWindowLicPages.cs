@@ -22,17 +22,22 @@ namespace Shubbak.Ui
         readonly RadioButton licRNone = new RadioButton { Content = "من غير مدة", FontSize = 11 };
         readonly TextBox licDaysBox = MakeBox("30");
         readonly TextBox licDateBox = MakeBox("2026-12-31");
-        readonly TextBox licHwidBox = MakeBox("ABCD-1234-EFGH-5678");
-        readonly ListBox licDevList = new ListBox();
-        readonly TextBlock licDevLabel = Txt("أجهزة العميل المسجّلة (Hardware ID) — 0 من 10", 10, MutedBrush, true);
+        readonly TextBox licHwidBox = MakeBox("");          // read-only: the registered numbers
         readonly CheckBox licBind = new CheckBox { Content = "ربط تلقائي بأول جهاز يفتح النسخة (لو القايمة فاضية)", FontSize = 11 };
-        const int MaxDevices = 10;
         readonly ComboBox licAfter = new ComboBox { FontSize = 11, HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 260 };
         readonly TextBox licAfterUrl = MakeBox("https://yoursite.com/renew");
         readonly TextBox licAfterMsg = MakeBox("انتهى الاشتراك. تواصل مع المطوّر للتجديد.");
         readonly TextBox licAfterHtml = MakeBox("مسار ملف HTML");
         readonly TextBlock licHint = Txt("", 9, RedBrush);
         string pendingExpiredHtml;
+
+        // ---- step 6, second page: add a device ----
+        const int MaxDevices = 10;
+        readonly ListBox licDevList = new ListBox();
+        readonly TextBox devBox = MakeBox("ABCD-1234-EFGH-5678");
+        readonly TextBlock devTitle = Txt("الجهاز رقم 1 من 10", TypeScale.CardTitle, TextBrush, true);
+        readonly TextBlock devHint = Txt("الأرقام المسجّلة دلوقتي — تشيل أي واحد بالزر تحتها.", 9, HintBrush);
+        Control licCardBody, devCardBody;
 
         // ---- step 7: server mode ----
         readonly CheckBox lanCheck = new CheckBox { Content = "تشغيل وضع السيرفر (الشبكة المحلية)", FontSize = 11 };
@@ -61,6 +66,13 @@ namespace Shubbak.Ui
             return t;
         }
 
+        Button MiniButton(string text, int width)
+        {
+            Button b = MakeButton(text);
+            b.MinWidth = width;
+            return b;
+        }
+
         Control BuildLicensePage()
         {
             StyleChecks();
@@ -71,34 +83,16 @@ namespace Shubbak.Ui
             licEnable.IsCheckedChanged += (s, e) => SyncLicenseRows();
             licRDays.IsCheckedChanged += (s, e) => SyncLicenseRows();
             licRDate.IsCheckedChanged += (s, e) => SyncLicenseRows();
-            licHwidBox.TextChanged += (s, e) =>
-            {
-                string t = (licHwidBox.Text ?? "").Trim();
-                licHwidBox.Foreground = t.Length == 0 || Fingerprint.Valid(t) ? TextBrush : RedBrush;
-            };
 
-            licDevList.Height = 92;
-            licDevList.HorizontalAlignment = HorizontalAlignment.Stretch;
-            licDevList.Background = FieldBrush;
-            licDevList.BorderBrush = FieldBorderBrush;
-            licDevList.BorderThickness = new Thickness(1);
-            licDevList.FontFamily = UiFont;
-            licDevList.FontSize = 12;
+            // Step 6 shows the registered numbers in one field; adding happens on its own page.
+            licHwidBox.IsReadOnly = true;
+            licHwidBox.FontFamily = UiFont;
+            licHwidBox.FontSize = 11;
+            licHwidBox.HorizontalAlignment = HorizontalAlignment.Stretch;
 
-            Button addBtn = MakeButton("إضافة");
-            addBtn.MinWidth = 90;
-            Button delBtn = MakeButton("حذف المحدد");
-            delBtn.MinWidth = 120;
-            Button readBtn = MakeButton("بصمة الجهاز ده");
-            readBtn.MinWidth = 150;
-            addBtn.Click += (s, e) => AddDevice(licHwidBox.Text, true);
-            delBtn.Click += (s, e) =>
-            {
-                int i = licDevList.SelectedIndex;
-                if (i < 0) { licHint.Text = "اختار رقم من القايمة الأول."; return; }
-                licDevList.Items.RemoveAt(i);
-                UpdateDeviceLabel();
-            };
+            Button addBtn = MiniButton("إضافة جهاز", 130);
+            addBtn.Click += (s, e) => ShowDevCard(true);
+            Button readBtn = MiniButton("بصمة الجهاز ده", 150);
             readBtn.Click += (s, e) =>
             {
                 string id = HwidLinux.Id();
@@ -106,7 +100,8 @@ namespace Shubbak.Ui
                 AddDevice(id, true);
             };
             StackPanel devButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
-            devButtons.Children.Add(readBtn); devButtons.Children.Add(addBtn); devButtons.Children.Add(delBtn);
+            devButtons.Children.Add(readBtn); devButtons.Children.Add(addBtn);
+
             if ((licDateBox.Text ?? "").Length == 0) licDateBox.Text = DateTime.Today.AddDays(30).ToString("yyyy-MM-dd");
             licDaysBox.Width = 100; licDateBox.Width = 130; lanPort.Width = 100; lanPass.Width = 280;
             licDaysBox.HorizontalAlignment = HorizontalAlignment.Right;
@@ -125,8 +120,8 @@ namespace Shubbak.Ui
             body.Children.Add(daysRow);
             body.Children.Add(dateRow);
             body.Children.Add(licRNone);
-            body.Children.Add(licDevLabel);
-            body.Children.Add(licDevList);
+            licDevLabelRef = LabelR("أجهزة العميل المسجّلة (Hardware ID) — 0 من 10");
+            body.Children.Add(licDevLabelRef);
             body.Children.Add(licHwidBox);
             body.Children.Add(devButtons);
             body.Children.Add(licBind);
@@ -139,15 +134,97 @@ namespace Shubbak.Ui
             body.Children.Add(licAfterMsg);
             Border card = Card();
             card.Child = body;
+            licCardBody = card;
+
+            devCardBody = BuildDevCard();
+            devCardBody.IsVisible = false;
+
+            StackPanel host = new StackPanel { Spacing = 0 };
+            host.Children.Add(licCardBody);
+            host.Children.Add(devCardBody);
 
             SyncLicenseRows();
+            return host;
+        }
+
+        Control BuildDevCard()
+        {
+            devBox.TextChanged += (s, e) =>
+            {
+                string t = (devBox.Text ?? "").Trim();
+                devBox.Foreground = t.Length == 0 || Fingerprint.Valid(t) ? TextBrush : RedBrush;
+            };
+
+            Button devAdd = MiniButton("إضافة الجهاز", 130);
+            devAdd.Click += (s, e) => AddDevice(devBox.Text, true);
+            Button devRead = MiniButton("بصمة الجهاز ده", 150);
+            devRead.Click += (s, e) =>
+            {
+                string id = HwidLinux.Id();
+                if (id.Length == 0) { devHint.Text = "مقدرتش أقرا سيريال القرص أو الماذربورد على الجهاز ده."; return; }
+                AddDevice(id, true);
+            };
+            Button back = MiniButton("رجوع للاشتراك", 130);
+            back.Click += (s, e) => ShowDevCard(false);
+            Button del = MiniButton("حذف المحدد", 120);
+            del.Click += (s, e) =>
+            {
+                int i = licDevList.SelectedIndex;
+                if (i < 0) { devHint.Text = "اختار رقم من القايمة الأول."; return; }
+                licDevList.Items.RemoveAt(i);
+                UpdateDeviceLabel();
+            };
+
+            licDevList.Height = 96;
+            licDevList.HorizontalAlignment = HorizontalAlignment.Stretch;
+            licDevList.Background = FieldBrush;
+            licDevList.BorderBrush = FieldBorderBrush;
+            licDevList.BorderThickness = new Thickness(1);
+            licDevList.FontFamily = UiFont;
+            licDevList.FontSize = 12;
+
+            StackPanel buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
+            buttons.Children.Add(devRead); buttons.Children.Add(devAdd); buttons.Children.Add(back);
+
+            StackPanel body = new StackPanel { Spacing = 8 };
+            body.Children.Add(Txt("إضافة جهاز للاشتراك", TypeScale.CardTitle, TextBrush, true));
+            body.Children.Add(devTitle);
+            body.Children.Add(devBox);
+            body.Children.Add(buttons);
+            body.Children.Add(licDevList);
+            StackPanel delRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
+            delRow.Children.Add(del);
+            body.Children.Add(delRow);
+            body.Children.Add(devHint);
+            Border card = Card();
+            card.Child = body;
             return card;
+        }
+
+        void ShowDevCard(bool on)
+        {
+            if (licCardBody == null || devCardBody == null) return;
+            licCardBody.IsVisible = !on;
+            devCardBody.IsVisible = on;
+            if (on)
+            {
+                devBox.Text = "";
+                UpdateDeviceLabel();
+                devBox.Focus();
+            }
         }
 
         void UpdateDeviceLabel()
         {
-            licDevLabel.Text = "أجهزة العميل المسجّلة (Hardware ID) — " + licDevList.Items.Count + " من " + MaxDevices;
+            int n = licDevList.Items.Count;
+            if (licDevLabelRef != null) licDevLabelRef.Text = "أجهزة العميل المسجّلة (Hardware ID) — " + n + " من " + MaxDevices;
+            StringBuilder all = new StringBuilder();
+            foreach (object o in licDevList.Items) { if (all.Length > 0) all.Append(", "); all.Append(o); }
+            licHwidBox.Text = all.ToString();
+            devTitle.Text = "الجهاز رقم " + Math.Min(n + 1, MaxDevices) + " من " + MaxDevices;
         }
+
+        TextBlock licDevLabelRef;
 
         // Adds one machine to the licence. complain=true shows the reason when the ID is bad.
         void AddDevice(string raw, bool complain)
@@ -158,10 +235,14 @@ namespace Shubbak.Ui
             else if (!Fingerprint.Valid(raw)) reason = "الرقم مش مظبوط: 16 رمز بالشكل ABCD-1234-EFGH-5678، وآخر رمز Checksum بيلقط أي غلطة في النسخ. شغّل Shubbak-HWID.exe --copy والصق الرقم زي ما هو.";
             else if (licDevList.Items.Contains(id)) reason = "الرقم ده مضاف بالفعل.";
             else if (licDevList.Items.Count >= MaxDevices) reason = "الحد الأقصى " + MaxDevices + " أجهزة للاشتراك الواحد.";
-            if (reason.Length > 0) { if (complain) licHint.Text = reason; return; }
+            if (reason.Length > 0)
+            {
+                if (complain) { devHint.Text = reason; licHint.Text = reason; }
+                return;
+            }
             licDevList.Items.Add(id);
-            licHwidBox.Text = "";
-            licHint.Text = "";
+            devBox.Text = "";
+            devHint.Text = "تمت الإضافة. تقدر تضيف جهاز تاني من نفس الصفحة، أو ترجع للاشتراك.";
             UpdateDeviceLabel();
         }
 
@@ -182,7 +263,7 @@ namespace Shubbak.Ui
             licRDays.IsEnabled = licRDate.IsEnabled = licRNone.IsEnabled = on;
             licDaysBox.IsVisible = on && licRDays.IsChecked == true;
             licDateBox.IsVisible = on && licRDate.IsChecked == true;
-            licHwidBox.IsEnabled = licBind.IsEnabled = licDevList.IsEnabled = licDevLabel.IsEnabled = on;
+            licHwidBox.IsEnabled = licBind.IsEnabled = on;
             licAfter.IsEnabled = on;
             licAfterUrl.IsVisible = on && licAfter.SelectedIndex == 0;
             licAfterHtml.IsVisible = on && licAfter.SelectedIndex == 1;
@@ -275,10 +356,10 @@ namespace Shubbak.Ui
         string ValidateLicenseStep()
         {
             if (licEnable.IsChecked != true) return "";
-            // An ID typed but not added yet counts: add it, then check the whole list.
-            if ((licHwidBox.Text ?? "").Trim().Length > 0) AddDevice(licHwidBox.Text, false);
-            if ((licHwidBox.Text ?? "").Trim().Length > 0)
-                return "الـHardware ID اللي في الخانة مش مظبوط: 16 رمز بالشكل ABCD-1234-EFGH-5678، وآخر رمز Checksum بيلقط أي غلطة في النسخ. شغّل Shubbak-HWID.exe --copy والصق الرقم زي ما هو، وبعدين دوس «إضافة».";
+            // A number typed on the add page but not added yet counts: add it first.
+            if ((devBox.Text ?? "").Trim().Length > 0) AddDevice(devBox.Text, false);
+            if ((devBox.Text ?? "").Trim().Length > 0)
+                return "الـHardware ID اللي في الخانة مش مظبوط: 16 رمز بالشكل ABCD-1234-EFGH-5678، وآخر رمز Checksum بيلقط أي غلطة في النسخ. شغّل Shubbak-HWID.exe --copy والصق الرقم زي ما هو، وبعدين دوس «إضافة الجهاز».";
             foreach (string id in DeviceIds())
                 if (!Fingerprint.Valid(id)) return "في رقم في القايمة مش مظبوط: " + id;
             if (licRDays.IsChecked == true && Num(licDaysBox.Text, -1) < 0)
