@@ -18,7 +18,7 @@ namespace Shubbak.Ui
     // so a design change made there shows up on both platforms.
     public partial class MainWindow : Window
     {
-        internal const string AppVersion = "10.10.10";
+        internal const string AppVersion = "10.10.11";
 
         static Color C(int argb) { return Color.FromUInt32(unchecked((uint)argb)); }
         static IBrush Br(int argb) { return new SolidColorBrush(C(argb)); }
