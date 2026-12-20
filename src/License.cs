@@ -9,7 +9,8 @@ using Microsoft.Win32;
 using Shubbak.Hwid;
 
 // Subscription / license gate for bundle apps. Config keys in shubbak.cfg:
-// lic=1 licexp=days|date|none licdays=30 licdate=yyyy-MM-dd lichwid=ABCD-... licbind=0|1
+// lic=1 licexp=days|date|none licdays=30 licdate=yyyy-MM-dd licbind=0|1
+// lichwid=ABCD-1234-EFGH-5678[,WXYZ-....]  one subscription can cover several machines
 // afterkind=url|html|msg afterurl=... aftermsg=... afterhtml64=<base64>
 internal static partial class BundleProgram
 {
@@ -21,7 +22,17 @@ internal static partial class BundleProgram
         try { return HwidWin.Id(); } catch { return ""; }
     }
 
-    private static string WantHwid() { return Fingerprint.Normalize(Cfg("lichwid", "")); }
+    // The licensed machines: one ID, or several separated by a comma/semicolon/space.
+    private static List<string> WantHwids()
+    {
+        List<string> ids = new List<string>();
+        foreach (string part in (Cfg("lichwid", "") ?? "").Split(new char[] { ',', ';', ' ' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            string n = Fingerprint.Normalize(part);
+            if (n.Length > 0 && !ids.Contains(n)) ids.Add(n);
+        }
+        return ids;
+    }
 
     private static Dictionary<string, string> LoadState(string path)
     {
@@ -45,10 +56,12 @@ internal static partial class BundleProgram
         long now = nowUtc.Ticks;
         string hwid = Hwid();
         // Fully offline: the Hardware ID the builder wrote into the app is the rule
-        string want = WantHwid();
-        if (want.Length > 0)
+        List<string> want = WantHwids();
+        if (want.Count > 0)
         {
-            if (hwid.Length > 0 && Fingerprint.Normalize(hwid) != want) return "device";
+            // Any registered machine opens the app; a machine that reports no serial is
+            // unknown, never a mismatch.
+            if (hwid.Length > 0 && !want.Contains(Fingerprint.Normalize(hwid))) return "device";
         }
         else if (Cfg("licbind", "0") == "1")
         {
