@@ -260,12 +260,31 @@ public static class AndroidBuilder
         throw new Exception("Could not download the Android template (" + err + "). Check the internet, or put the android-templates folder next to the program.");
     }
 
+    // A real template is a zip of at least a few KB. A build made without android/embed
+    // embeds a tiny placeholder instead, and using it shadowed every other source (that is
+    // what produced the "not a zip" error), so anything that small counts as absent.
+    const int MinTemplateBytes = 1024;
+
+    static bool LooksLikeZip(string path)
+    {
+        try
+        {
+            if (!File.Exists(path) || new FileInfo(path).Length < MinTemplateBytes) return false;
+            using (FileStream f = File.OpenRead(path))
+            {
+                int a = f.ReadByte(), b = f.ReadByte(), c = f.ReadByte(), d = f.ReadByte();
+                return a == 'P' && b == 'K' && c == 3 && d == 4;
+            }
+        }
+        catch { return false; }
+    }
+
     static string EmbeddedTemplate(string name, string cache)
     {
         var asm = System.Reflection.Assembly.GetExecutingAssembly();
         using (Stream st = asm.GetManifestResourceStream("tpl." + name))
         {
-            if (st == null) return null;
+            if (st == null || st.Length < MinTemplateBytes) return null;
             Directory.CreateDirectory(cache);
             string f = Path.Combine(cache, name);
             if (!File.Exists(f) || new FileInfo(f).Length != st.Length) using (var o = File.Create(f)) st.CopyTo(o, 65536);
@@ -277,9 +296,15 @@ public static class AndroidBuilder
     static string Tpl(AndroidJob j, string k, string ext, Action<string> log)
     {
         string cache = CacheDir();
-        if (!string.IsNullOrEmpty(j.TemplateDir) && Directory.Exists(j.TemplateDir)) { string t = FindTemplate(j.TemplateDir, k, ext, Path.Combine(cache, "joined")); if (t != null) return t; }
-        string e = EmbeddedTemplate(k + ext, cache); if (e != null) return e;
-        string c = FindTemplate(cache, k, ext, Path.Combine(cache, "joined")); if (c != null) return c;
+        if (!string.IsNullOrEmpty(j.TemplateDir) && Directory.Exists(j.TemplateDir))
+        {
+            string t = FindTemplate(j.TemplateDir, k, ext, Path.Combine(cache, "joined"));
+            if (t != null) { if (LooksLikeZip(t)) return t; log("القالب في المجلد المختار مش ملف APK صالح: " + t); }
+        }
+        string e = EmbeddedTemplate(k + ext, cache);
+        if (e != null) { if (LooksLikeZip(e)) return e; log("القالب المدمج في البرنامج مش صالح، بجرّب مكان تاني: " + Path.GetFileName(e)); }
+        string c = FindTemplate(cache, k, ext, Path.Combine(cache, "joined"));
+        if (c != null) { if (LooksLikeZip(c)) return c; log("القالب المحفوظ مش صالح: " + c); }
         Directory.CreateDirectory(cache);
         log("Downloading the " + k + ext + " template once (about 69 MB)...");
         foreach (string[] p in Parts)
@@ -290,7 +315,8 @@ public static class AndroidBuilder
                 log("  " + p[0]); Download(p[1], dest, long.Parse(p[2]), log);
             }
         c = FindTemplate(cache, k, ext, Path.Combine(cache, "joined"));
-        if (c == null) throw new Exception("Template missing: " + k + ext);
+        if (c == null || !LooksLikeZip(c))
+            throw new Exception("قالب " + k + ext + " مش موجود أو مش ملف APK صالح. حط " + k + ext + " في مجلد واختاره في خانة القوالب، أو ولّده بـ android/gen.py. (Template missing: " + k + ext + ")");
         return c;
     }
 
