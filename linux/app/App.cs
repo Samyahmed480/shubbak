@@ -9,7 +9,8 @@ namespace Shubbak {
       RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
     }
     public override void OnFrameworkInitializationCompleted() {
-      if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime d) d.MainWindow = new Ui.MainWindow(Program.StartSection, Program.StartKind);
+      if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime d)
+        d.MainWindow = Program.HwidGui ? (Avalonia.Controls.Window)new Ui.HwidWindow() : new Ui.MainWindow(Program.StartSection, Program.StartKind);
       base.OnFrameworkInitializationCompleted();
     }
   }
