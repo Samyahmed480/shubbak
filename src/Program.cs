@@ -635,9 +635,26 @@ internal sealed class BuilderForm : Form
     private Button devAddBtn, devReadBtn, devBackBtn;
     private CheckBox licBindCheck;
     private Label licHwidLabel;
+    // Step 6 mode: a subscription (Hardware IDs) or a trial counted from the first open.
+    private RadioButton licModeSub, licModeTrial;
+    private SkinSpin trialDaysBox;
+    private TextBox trialDevBox, trialPhoneBox, trialMsgBox;
+    private Label trialDaysLabel, trialDevLabel, trialPhoneLabel, trialMsgLabel, trialNote;
+    private Label trialWelcomeLabel, trialWelcomeSecsLabel, trialVideoLabel;
+    private Label trialWelcomeTitleLabel, trialEndTitleLabel, trialWaLabel, trialWaMsgLabel;
+    private TextBox trialWaBox, trialWaMsgBox;
+    // Automatic backup presets for the customer app (empty = the customer is asked on first run).
+    private Label bkFolderLabel, bkTimeLabel;
+    private TextBox bkFolderBox, bkTimeBox;
+    private Button bkBrowseBtn;
+    private TextBox trialWelcomeBox, trialVideoBox, trialWelcomeTitleBox, trialEndTitleBox;
+    private SkinSpin trialWelcomeSecs;
+    private RadioButton trialWelcomeOnce, trialWelcomeAlways;
+    private Label trialWelcomeModeLabel;
+    private Button trialPreviewBtn, trialWelcomePreviewBtn;
 
     private readonly Label versionHint;
-    public const string ProgramVersion = "10.10.19";
+    public const string ProgramVersion = "10.10.20";
     private readonly TextBox logoUrlBox;
     private readonly TextBox introUrlBox;
     private readonly SkinSpin secondsBox;
@@ -1142,7 +1159,65 @@ internal sealed class BuilderForm : Form
         AddHeader(licHost, Copy.LicenseTitle, Copy.LicenseSub, Copy.StepPill(6));
         licCard = new CardPanel();
         licCard.Controls.Add(MakeLabel("وضع الاشتراك (للمشاريع المحلية HTML / PHP فقط)", 10f, FontStyle.Bold, Theme.Text, new Point(14, 10)));
-        licEnable = LicCheck("فعّل الاشتراك", false); licEnable.CheckedChanged += delegate { LayoutLic(); };
+        licEnable = LicCheck("فعّل حماية النسخة", false); licEnable.CheckedChanged += delegate { LayoutLic(); };
+        // Two modes: a subscription bound to machines, or a trial counted from the first open.
+        licModeSub = new SkinRadio(); licModeSub.Text = "اشتراك"; licModeSub.Checked = true;
+        licModeTrial = new SkinRadio(); licModeTrial.Text = "نسخة تجريبية";
+        foreach (RadioButton rb in new[] { licModeSub, licModeTrial }) { rb.ForeColor = Theme.Text; rb.RightToLeft = RightToLeft.Yes; rb.CheckedChanged += delegate { LayoutLic(); }; licCard.Controls.Add(rb); }
+        trialDaysLabel = MakeLabel("مدة التجربة (أيام)", 9f, FontStyle.Bold, Theme.Muted, new Point(14, 0)); licCard.Controls.Add(trialDaysLabel);
+        trialDaysBox = new SkinSpin(); trialDaysBox.Minimum = 1; trialDaysBox.Maximum = 3650; trialDaysBox.Value = 14; trialDaysBox.BackColor = Theme.Field; trialDaysBox.ForeColor = Theme.Text; licCard.Controls.Add(trialDaysBox);
+        trialDevLabel = MakeLabel("اسم المطوّر", 9f, FontStyle.Bold, Theme.Muted, new Point(14, 0)); licCard.Controls.Add(trialDevLabel);
+        trialDevBox = TrialBox(Copy.DefaultDevName, 0);
+        trialPhoneLabel = MakeLabel("رقم المطوّر", 9f, FontStyle.Bold, Theme.Muted, new Point(14, 0)); licCard.Controls.Add(trialPhoneLabel);
+        trialPhoneBox = TrialBox(Copy.DefaultPhone, 0);
+        trialPhoneBox.RightToLeft = RightToLeft.No;
+        trialPhoneBox.Font = new Font("Consolas", 10f);
+        // كل شاشة بيشوفها العميل: عنوانها ونصها من هنا.
+        trialWelcomeTitleLabel = MakeLabel("عنوان شاشة الترحيب", 9f, FontStyle.Bold, Theme.Muted, new Point(14, 0)); licCard.Controls.Add(trialWelcomeTitleLabel);
+        trialWelcomeTitleBox = TrialBox(Copy.TrialWelcomeTitle, 44);
+        trialWelcomeLabel = MakeLabel("نص شاشة الترحيب", 9f, FontStyle.Bold, Theme.Muted, new Point(14, 0)); licCard.Controls.Add(trialWelcomeLabel);
+        trialWelcomeBox = TrialBox(Copy.TrialWelcome, 66);
+        trialWelcomeSecsLabel = MakeLabel("مدة ظهورها (ثواني)", 9f, FontStyle.Bold, Theme.Muted, new Point(14, 0)); licCard.Controls.Add(trialWelcomeSecsLabel);
+        trialWelcomeSecs = new SkinSpin(); trialWelcomeSecs.Minimum = 1; trialWelcomeSecs.Maximum = 120; trialWelcomeSecs.Value = Copy.TrialWelcomeSeconds; trialWelcomeSecs.BackColor = Theme.Field; trialWelcomeSecs.ForeColor = Theme.Text; licCard.Controls.Add(trialWelcomeSecs);
+        trialVideoLabel = MakeLabel("لينك فيديو الشرح (يظهر QR في شاشة الترحيب — سيبها فاضية من غير QR)", 9f, FontStyle.Bold, Theme.Muted, new Point(14, 0)); licCard.Controls.Add(trialVideoLabel);
+        trialVideoBox = TrialBox("", 0);
+        trialVideoBox.RightToLeft = RightToLeft.No;
+        trialWelcomeModeLabel = MakeLabel("شاشة الترحيب", 9f, FontStyle.Bold, Theme.Muted, new Point(14, 0)); licCard.Controls.Add(trialWelcomeModeLabel);
+        trialWelcomeOnce = new SkinRadio(); trialWelcomeOnce.Text = "تظهر أول مرة فقط"; trialWelcomeOnce.Checked = true;
+        trialWelcomeAlways = new SkinRadio(); trialWelcomeAlways.Text = "تظهر كل مرة";
+        foreach (RadioButton rb in new[] { trialWelcomeOnce, trialWelcomeAlways }) { rb.ForeColor = Theme.Text; rb.RightToLeft = RightToLeft.Yes; rb.CheckedChanged += delegate { LayoutLic(); }; licCard.Controls.Add(rb); }
+        trialEndTitleLabel = MakeLabel("عنوان رسالة انتهاء التجربة", 9f, FontStyle.Bold, Theme.Muted, new Point(14, 0)); licCard.Controls.Add(trialEndTitleLabel);
+        trialEndTitleBox = TrialBox(Copy.TrialEndTitle, 44);
+        trialMsgLabel = MakeLabel("نص رسالة انتهاء التجربة", 9f, FontStyle.Bold, Theme.Muted, new Point(14, 0)); licCard.Controls.Add(trialMsgLabel);
+        trialMsgBox = TrialBox(Copy.TrialMessage, 66);
+        trialWaLabel = MakeLabel("رقم واتساب المطوّر (بصيغة دولية: 201508090753)", 9f, FontStyle.Bold, Theme.Muted, new Point(14, 0)); licCard.Controls.Add(trialWaLabel);
+        trialWaBox = TrialBox(Copy.WaNumber, 0);
+        trialWaBox.RightToLeft = RightToLeft.No;
+        trialWaBox.Font = new Font("Consolas", 10f);
+        trialWaMsgLabel = MakeLabel("رسالة واتساب الجاهزة", 9f, FontStyle.Bold, Theme.Muted, new Point(14, 0)); licCard.Controls.Add(trialWaMsgLabel);
+        trialWaMsgBox = TrialBox(Copy.WaText, 44);
+        bkFolderLabel = MakeLabel("مجلد النسخ الاحتياطي الافتراضي (سيبه فاضي = البرنامج يسأل العميل أول فتح)", 9f, FontStyle.Bold, Theme.Muted, new Point(14, 0)); licCard.Controls.Add(bkFolderLabel);
+        bkFolderBox = new TextBox(); bkFolderBox.RightToLeft = RightToLeft.No; bkFolderBox.BackColor = Theme.Field; bkFolderBox.ForeColor = Theme.Text; bkFolderBox.BorderStyle = BorderStyle.FixedSingle; bkFolderBox.Text = ""; licCard.Controls.Add(bkFolderBox);
+        bkBrowseBtn = LicMiniButton("تصفح");
+        bkBrowseBtn.Click += delegate
+        {
+            using (FolderBrowserDialog d = new FolderBrowserDialog())
+            {
+                d.Description = "اختار مجلد النسخ الاحتياطي الافتراضي";
+                if (bkFolderBox.Text.Trim().Length > 0 && System.IO.Directory.Exists(bkFolderBox.Text.Trim())) d.SelectedPath = bkFolderBox.Text.Trim();
+                if (d.ShowDialog() == DialogResult.OK) bkFolderBox.Text = d.SelectedPath;
+            }
+        };
+        licCard.Controls.Add(bkBrowseBtn);
+        bkTimeLabel = MakeLabel("ساعة النسخة اليومية (HH:mm)", 9f, FontStyle.Bold, Theme.Muted, new Point(14, 0)); licCard.Controls.Add(bkTimeLabel);
+        bkTimeBox = new TextBox(); bkTimeBox.RightToLeft = RightToLeft.No; bkTimeBox.BackColor = Theme.Field; bkTimeBox.ForeColor = Theme.Text; bkTimeBox.BorderStyle = BorderStyle.FixedSingle; bkTimeBox.Font = new Font("Consolas", 10f); bkTimeBox.Text = ""; licCard.Controls.Add(bkTimeBox);
+        trialNote = MakeLabel("النسخة التجريبية مش مربوطة ببصمة جهاز: العد يبدأ أول مرة العميل يفتح النسخة، والتاريخ بيتحفظ في أكتر من مكان.", 8.5f, FontStyle.Regular, Theme.Hint, new Point(14, 0)); licCard.Controls.Add(trialNote);
+        trialPreviewBtn = LicMiniButton("معاينة رسالة الانتهاء");
+        trialPreviewBtn.Click += delegate { PreviewTrialScreen(); };
+        licCard.Controls.Add(trialPreviewBtn);
+        trialWelcomePreviewBtn = LicMiniButton("معاينة شاشة الترحيب");
+        trialWelcomePreviewBtn.Click += delegate { PreviewTrialWelcome(); };
+        licCard.Controls.Add(trialWelcomePreviewBtn);
         licRDays = new SkinRadio(); licRDays.Text = "عدد أيام من أول تشغيل"; licRDays.Checked = true;
         licRDate = new SkinRadio(); licRDate.Text = "تاريخ انتهاء";
         licRNone = new SkinRadio(); licRNone.Text = "من غير مدة";
@@ -2457,8 +2532,45 @@ internal sealed class BuilderForm : Form
             bool on = licEnable.Checked;
             foreach (Control c in new Control[] { licRDays, licRDate, licRNone, licDaysBox, licDatePick, licNoteOffline, licAfterLabel, licAfterKind, licAfterUrl, licAfterMsg, licAfterHtml, licHwidLabel, licHwidBox, licHwidRead, licAddBtn, licSaveTool, licBindCheck })
                 c.Visible = false;
+            foreach (Control c in new Control[] { licModeSub, licModeTrial, trialDaysBox, trialDevBox, trialPhoneBox, trialDaysLabel, trialDevLabel, trialPhoneLabel, trialNote,
+                trialPreviewBtn, trialWelcomePreviewBtn,
+                trialWelcomeTitleLabel, trialWelcomeTitleBox, trialWelcomeLabel, trialWelcomeBox,
+                trialWelcomeSecsLabel, trialWelcomeSecs, trialVideoLabel, trialVideoBox,
+                trialWelcomeModeLabel, trialWelcomeOnce, trialWelcomeAlways,
+                trialEndTitleLabel, trialEndTitleBox, trialMsgLabel, trialMsgBox,
+                trialWaLabel, trialWaBox, trialWaMsgLabel, trialWaMsgBox,
+                bkFolderLabel, bkFolderBox, bkBrowseBtn, bkTimeLabel, bkTimeBox })
+                c.Visible = false;
             if (on)
             {
+                // Mode row first: the vendor picks a subscription or a trial.
+                licModeSub.SetBounds(R - 110, y, 110, 24); licModeSub.Visible = true;
+                licModeTrial.SetBounds(R - 110 - 8 - 150, y, 150, 24); licModeTrial.Visible = true; y += 34;
+                if (licModeTrial.Checked)
+                {
+                    RightLabel(trialDaysLabel, R - 230, y, 220);
+                    trialDaysBox.SetBounds(R - 230 - 8 - 110, y, 110, 24); trialDaysBox.Visible = true; y += 34;
+                    y = TrialField(trialDevLabel, trialDevBox, 26, y);
+                    y = TrialField(trialPhoneLabel, trialPhoneBox, 26, y, 300);
+                    y = TrialField(trialWelcomeTitleLabel, trialWelcomeTitleBox, 44, y);
+                    y = TrialField(trialWelcomeLabel, trialWelcomeBox, 66, y);
+                    RightLabel(trialWelcomeSecsLabel, R - 230, y, 220);
+                    trialWelcomeSecs.SetBounds(R - 230 - 8 - 110, y, 110, 24); trialWelcomeSecs.Visible = true; y += 34;
+                    y = TrialField(trialVideoLabel, trialVideoBox, 26, y);
+                    RightLabel(trialWelcomeModeLabel, 14, y, W); y += 26;
+                    trialWelcomeOnce.SetBounds(R - 180, y, 180, 24); trialWelcomeOnce.Visible = true;
+                    trialWelcomeAlways.SetBounds(R - 180 - 8 - 150, y, 150, 24); trialWelcomeAlways.Visible = true; y += 32;
+                    y = TrialField(trialEndTitleLabel, trialEndTitleBox, 44, y);
+                    y = TrialField(trialMsgLabel, trialMsgBox, 66, y);
+                    y = TrialField(trialWaLabel, trialWaBox, 26, y, 300);
+                    y = TrialField(trialWaMsgLabel, trialWaMsgBox, 44, y);
+                    trialPreviewBtn.SetBounds(R - 190, y, 190, 32); trialPreviewBtn.Visible = true;
+                    trialWelcomePreviewBtn.SetBounds(R - 190 - 8 - 190, y, 190, 32); trialWelcomePreviewBtn.Visible = true;
+                    y += 42;
+                    RightLabel(trialNote, 14, y, W); y += 36;
+                }
+                else
+                {
                 licRDays.SetBounds(480, y, 196, 24); licRDays.Visible = true;
                 licDaysBox.SetBounds(356, y, 110, 24); licDaysBox.Visible = licRDays.Checked; y += 32;
                 licRDate.SetBounds(480, y, 196, 24); licRDate.Visible = true;
@@ -2480,6 +2592,13 @@ internal sealed class BuilderForm : Form
                 if (licAfterKind.SelectedIndex == 0) { licAfterUrl.SetBounds(14, y, W, 26); licAfterUrl.Visible = true; y += 34; }
                 else if (licAfterKind.SelectedIndex == 1) { licAfterHtml.SetBounds(14, y, W, 60); licAfterHtml.Visible = true; y += 66; }
                 else { licAfterMsg.SetBounds(14, y, W, 70); licAfterMsg.Visible = true; y += 76; }
+                }
+                // Backup presets: the same two fields for a subscription or a trial build.
+                RightLabel(bkFolderLabel, 14, y, W); y += 24;
+                bkFolderBox.SetBounds(14, y, W - 100, 26); bkFolderBox.Visible = true;
+                bkBrowseBtn.SetBounds(14 + W - 92, y, 92, 26); bkBrowseBtn.Visible = true; y += 34;
+                RightLabel(bkTimeLabel, R - 230, y, 220);
+                bkTimeBox.SetBounds(R - 230 - 8 - 110, y, 110, 24); bkTimeBox.Visible = true; y += 34;
             }
             licCard.SetBounds(0, 66, 690, y + 14);
             int sy = 40;
@@ -2629,12 +2748,97 @@ internal sealed class BuilderForm : Form
         l.Visible = true;
     }
 
+    // The optional backup presets, empty when the vendor leaves them blank.
+    private string BackupCfgLines()
+    {
+        StringBuilder b = new StringBuilder();
+        string dir = CfgLine(bkFolderBox.Text);
+        string time = CfgLine(bkTimeBox.Text);
+        if (dir.Length > 0) b.Append("bkfolder=" + dir + "\r\n");
+        if (time.Length > 0) b.Append("bktime=" + time + "\r\n");
+        return b.ToString();
+    }
+
+    // One cfg line: no newlines, trimmed.
+    private static string CfgLine(string text)
+    {
+        return (text ?? "").Replace("\r", " ").Replace("\n", " ").Trim();
+    }
+
+    // One labelled trial field: the label line, then the box. Returns the next y.
+    private int TrialField(Label label, Control box, int height, int y, int width = 0)
+    {
+        const int W = 662, R = 676;
+        RightLabel(label, 14, y, W);
+        y += 24;
+        box.SetBounds(width > 0 ? R - width : 14, y, width > 0 ? width : W, height);
+        box.Visible = true;
+        return y + height + 8;
+    }
+
+    // A trial text field: multiline and wide, exactly as the vendor typed it.
+    private TextBox TrialBox(string text, int height)
+    {
+        TextBox b = new TextBox();
+        b.Multiline = height > 0;
+        b.RightToLeft = RightToLeft.Yes;
+        b.BackColor = Theme.Field;
+        b.ForeColor = Theme.Text;
+        b.BorderStyle = BorderStyle.FixedSingle;
+        b.Text = text ?? "";
+        licCard.Controls.Add(b);
+        return b;
+    }
+
+    // The trial screens take every word from these fields, so what is previewed is what the
+    // customer sees.
+    private Shubbak.Design.TrialCopy TrialCopyFromPage()
+    {
+        Shubbak.Design.TrialCopy c = new Shubbak.Design.TrialCopy();
+        c.WelcomeTitle = CfgLine(trialWelcomeTitleBox.Text);
+        c.WelcomeText = CfgLine(trialWelcomeBox.Text);
+        c.WelcomeSeconds = (int)trialWelcomeSecs.Value;
+        c.VideoUrl = CfgLine(trialVideoBox.Text);
+        c.EndTitle = CfgLine(trialEndTitleBox.Text);
+        c.EndText = CfgLine(trialMsgBox.Text);
+        c.DevName = CfgLine(trialDevBox.Text);
+        c.DevPhone = CfgLine(trialPhoneBox.Text);
+        c.WhatsApp = CfgLine(trialWaBox.Text);
+        c.WhatsAppText = CfgLine(trialWaMsgBox.Text);
+        return c;
+    }
+
+    private void PreviewTrialWelcome() { Shubbak.Design.TrialScreen.Welcome(TrialCopyFromPage()); }
+    private void PreviewTrialScreen() { Shubbak.Design.TrialScreen.Ended(TrialCopyFromPage(), null); }
+
     private string BuildLicenseCfg(BundleSpec s)
     {
         StringBuilder b = new StringBuilder();
         if (licEnable != null && licEnable.Checked)
         {
             b.Append("lic=1\r\n");
+            if (licModeTrial.Checked)
+            {
+                // Trial build: no machine binding at all. Every word the customer reads is
+                // written here from step 6.
+                b.Append("licexp=none\r\n");
+                b.Append("trial=1\r\n");
+                b.Append("trialdays=" + (int)trialDaysBox.Value + "\r\n");
+                b.Append("trialdev=" + CfgLine(trialDevBox.Text) + "\r\n");
+                b.Append("trialphone=" + CfgLine(trialPhoneBox.Text) + "\r\n");
+                b.Append("trialwelcometitle=" + CfgLine(trialWelcomeTitleBox.Text) + "\r\n");
+                b.Append("trialwelcome=" + CfgLine(trialWelcomeBox.Text) + "\r\n");
+                b.Append("trialwelcomesecs=" + (int)trialWelcomeSecs.Value + "\r\n");
+                b.Append("trialwelcomemode=" + (trialWelcomeAlways.Checked ? "always" : "once") + "\r\n");
+                string vid = CfgLine(trialVideoBox.Text);
+                if (vid.Length > 0) b.Append("trialvideo=" + vid + "\r\n");
+                b.Append("trialendtitle=" + CfgLine(trialEndTitleBox.Text) + "\r\n");
+                b.Append("trialmsg=" + CfgLine(trialMsgBox.Text) + "\r\n");
+                b.Append("trialwa=" + CfgLine(trialWaBox.Text) + "\r\n");
+                b.Append("trialwamsg=" + CfgLine(trialWaMsgBox.Text) + "\r\n");
+                b.Append(BackupCfgLines());
+                return b.ToString();
+            }
             b.Append("licexp=" + (licRDays.Checked ? "days" : licRDate.Checked ? "date" : "none") + "\r\n");
             b.Append("licdays=" + (int)licDaysBox.Value + "\r\n");
             b.Append("licdate=" + licDatePick.Value.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) + "\r\n");
@@ -2645,6 +2849,7 @@ internal sealed class BuilderForm : Form
             if (licAfterKind.SelectedIndex == 0) { string t = licAfterUrl.Text.Trim(); if (t.Length > 0 && !t.StartsWith("http", StringComparison.OrdinalIgnoreCase)) t = "https://" + t; b.Append("afterkind=url\r\nafterurl=" + t + "\r\n"); }
             else if (licAfterKind.SelectedIndex == 1 && File.Exists(licAfterHtml.Text)) b.Append("afterkind=html\r\nafterhtml64=" + Convert.ToBase64String(File.ReadAllBytes(licAfterHtml.Text)) + "\r\n");
             else b.Append("afterkind=msg\r\naftermsg=" + licAfterMsg.Text.Trim().Replace("\r", " ").Replace("\n", " ") + "\r\n");
+            b.Append(BackupCfgLines());
         }
         return b.ToString();
     }
@@ -2711,7 +2916,18 @@ internal sealed class BuilderForm : Form
                 }
                 if (fixedMaria != null) mariaCustom = fixedMaria;
             }
-            if (licEnable.Checked)
+            if (licEnable.Checked && licModeTrial.Checked)
+            {
+                if ((int)trialDaysBox.Value < 1) { Status("اكتب مدة التجربة بالأيام (يوم واحد على الأقل) في صفحة الاشتراك.", false); ShowSection(6); return; }
+                if (trialDevBox.Text.Trim().Length == 0) { Status("اكتب اسم المطوّر اللي هيظهر في رسالة انتهاء التجربة.", false); ShowSection(6); return; }
+                if (trialPhoneBox.Text.Trim().Length == 0) { Status("اكتب رقم المطوّر اللي هيظهر في رسالة انتهاء التجربة.", false); ShowSection(6); return; }
+                if (trialMsgBox.Text.Trim().Length == 0) { Status("اكتب نص رسالة انتهاء التجربة.", false); ShowSection(6); return; }
+                if (trialWelcomeBox.Text.Trim().Length == 0) { Status("اكتب نص شاشة الترحيب اللي تظهر أول فتحة.", false); ShowSection(6); return; }
+                if ((int)trialWelcomeSecs.Value < 1) { Status("مدة ظهور شاشة الترحيب لازم ثانية واحدة على الأقل.", false); ShowSection(6); return; }
+                string vu = trialVideoBox.Text.Trim();
+                if (vu.Length > 0 && !vu.StartsWith("http", StringComparison.OrdinalIgnoreCase)) { Status("لينك الفيديو لازم يبدأ بـ http أو https.", false); ShowSection(6); return; }
+            }
+            if (licEnable.Checked && !licModeTrial.Checked)
             {
                 if (licAfterKind.SelectedIndex == 0 && licAfterUrl.Text.Trim().Length == 0) { Status("اكتب الرابط اللي يفتح بعد انتهاء الاشتراك (مثال: https://yoursite.com/renew) في صفحة الاشتراك.", false); ShowSection(6); return; }
                 if (licAfterKind.SelectedIndex == 2 && licAfterMsg.Text.Trim().Length == 0) { Status("اكتب رسالة انتهاء الاشتراك في صفحة الاشتراك.", false); ShowSection(6); return; }

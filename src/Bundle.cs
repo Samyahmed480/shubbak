@@ -21,6 +21,8 @@ internal static partial class BundleProgram
     private static string root, appDir, logPath;
     private static int webPort, dbPort;
     private static Process phpProc, dbProc;
+    private static string bundleExe;
+    private static long bundleOff, bundleLen;
     private static string dbServer, dbBin, dbArgs;
     private static TcpListener staticListener;
     private static string docRoot;
@@ -89,7 +91,15 @@ internal static partial class BundleProgram
                 return;
             }
 
-            if (!LicenseOk()) return;
+            bundleExe = exe; bundleOff = off; bundleLen = len;
+            StartLicenseWatch();
+            if (!LicenseOk())
+            {
+                // Locked: nothing of the app may stay runnable on this machine.
+                LockDown();
+                return;
+            }
+            try { StartBackupScheduler(); } catch (Exception ex) { Log("backup start: " + ex.Message); }
             bool lanServer = false;
             try { if (LanOn()) lanServer = LanChooseMode(); } catch (Exception ex) { Log("lan mode: " + ex.Message); }
             MakeJob();
@@ -170,34 +180,7 @@ internal static partial class BundleProgram
     {
         try
         {
-            string id = Cfg("id", "app");
-            string ready = Path.Combine(root, "app.ready");
-            bool ok = File.Exists(ready) && File.ReadAllText(ready).Trim() == id && Directory.Exists(appDir);
-            if (!ok)
-            {
-                status = "بفك الملفات لأول مرة (ممكن ياخد شوية)...";
-                Log("extracting");
-                if (Directory.Exists(appDir)) Directory.Delete(appDir, true);
-                Directory.CreateDirectory(appDir);
-                using (FileStream fs = new FileStream(exe, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-                using (SubStream sub = new SubStream(fs, off, len))
-                using (ZipArchive zip = new ZipArchive(sub, ZipArchiveMode.Read))
-                {
-                    string baseFull = Path.GetFullPath(appDir) + Path.DirectorySeparatorChar;
-                    foreach (ZipArchiveEntry e in zip.Entries)
-                    {
-                        if (e.FullName.EndsWith("/")) continue;
-                        string dest = Path.GetFullPath(Path.Combine(appDir, e.FullName.Replace('/', Path.DirectorySeparatorChar)));
-                        if (!dest.StartsWith(baseFull, StringComparison.OrdinalIgnoreCase)) continue;
-                        Directory.CreateDirectory(Path.GetDirectoryName(dest));
-                        using (Stream src = e.Open())
-                        using (FileStream outf = new FileStream(dest, FileMode.Create, FileAccess.Write))
-                            src.CopyTo(outf, 262144);
-                    }
-                }
-                File.WriteAllText(ready, id);
-                Log("extracted");
-            }
+            EnsureExtracted(exe, off, len);
 
             docRoot = Path.Combine(appDir, "www");
             string kind = Cfg("kind", "static");
@@ -453,6 +436,316 @@ internal static partial class BundleProgram
             }
         }
         catch (Exception ex) { Log("error page: " + ex.Message); }
+    }
+
+    // ---------------- payload, lockdown, backup ----------------
+
+    // Writes the zip that rides inside this EXE into %LOCALAPPDATA%\Shubbak\<id>\app, once.
+    private static void EnsureExtracted(string exe, long off, long len)
+    {
+        string id = Cfg("id", "app");
+        string ready = Path.Combine(root, "app.ready");
+        bool ok = File.Exists(ready) && File.ReadAllText(ready).Trim() == id && Directory.Exists(appDir);
+        if (ok) return;
+        status = "بفك الملفات لأول مرة (ممكن ياخد شوية)...";
+        Log("extracting");
+        if (Directory.Exists(appDir)) Directory.Delete(appDir, true);
+        Directory.CreateDirectory(appDir);
+        using (FileStream fs = new FileStream(exe, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        using (SubStream sub = new SubStream(fs, off, len))
+        using (ZipArchive zip = new ZipArchive(sub, ZipArchiveMode.Read))
+        {
+            string baseFull = Path.GetFullPath(appDir) + Path.DirectorySeparatorChar;
+            foreach (ZipArchiveEntry e in zip.Entries)
+            {
+                if (e.FullName.EndsWith("/")) continue;
+                string dest = Path.GetFullPath(Path.Combine(appDir, e.FullName.Replace('/', Path.DirectorySeparatorChar)));
+                if (!dest.StartsWith(baseFull, StringComparison.OrdinalIgnoreCase)) continue;
+                Directory.CreateDirectory(Path.GetDirectoryName(dest));
+                using (Stream src = e.Open())
+                using (FileStream outf = new FileStream(dest, FileMode.Create, FileAccess.Write))
+                    src.CopyTo(outf, 262144);
+            }
+        }
+        File.WriteAllText(ready, id);
+        Log("extracted");
+    }
+
+    // The licence is checked again while the app runs, so a subscription that ends at midnight
+    // closes the app instead of waiting for the next start.
+    private static void StartLicenseWatch()
+    {
+        if (Cfg("lic", "0") != "1") return;
+        try
+        {
+            System.Windows.Forms.Timer t = new System.Windows.Forms.Timer();
+            t.Interval = 5 * 60 * 1000;
+            t.Tick += delegate
+            {
+                try
+                {
+                    if (LicenseCheck(DateTime.UtcNow) == null) return;
+                    t.Stop();
+                    Log("licence ended while running - closing");
+                    try { Shutdown(); } catch { }
+                    LockDown();
+                    try { LicenseOk(); } catch { }
+                    try { Application.Exit(); } catch { }
+                }
+                catch (Exception ex) { Log("licence watch: " + ex.Message); }
+            };
+            t.Start();
+        }
+        catch (Exception ex) { Log("licence watch start: " + ex.Message); }
+    }
+
+    // A refused licence must leave nothing that can open the site: the extracted payload is
+    // removed, and only the customer's data folder stays (it is what the backup button reads).
+    private static void LockDown()
+    {
+        try
+        {
+            if (Directory.Exists(appDir)) Directory.Delete(appDir, true);
+            string ready = Path.Combine(root, "app.ready");
+            if (File.Exists(ready)) File.Delete(ready);
+            string site = Path.Combine(root, "SiteApp.exe");
+            if (File.Exists(site)) File.Delete(site);
+            Log("locked: payload removed");
+        }
+        catch (Exception ex) { Log("lockdown: " + ex.Message); }
+    }
+
+    // ---- automatic backup ------------------------------------------------------
+    // The customer picks a folder and a time on the first run (or the vendor presets both on
+    // step 6). The app dumps the database every day at that time, keeps the newest
+    // BackupKeep files, and catches up on the next start when the machine was off.
+    const int BackupKeep = 5;
+    private static string backupFolder, backupTime, backupLast;
+    private static NotifyIcon tray;
+
+    private static string BackupCfgPath() { return Path.Combine(root, "backup.cfg"); }
+
+    private static void LoadBackupCfg()
+    {
+        backupFolder = backupTime = backupLast = "";
+        try
+        {
+            if (!File.Exists(BackupCfgPath())) return;
+            foreach (string line in File.ReadAllLines(BackupCfgPath()))
+            {
+                int e = line.IndexOf('=');
+                if (e <= 0) continue;
+                string k = line.Substring(0, e).Trim(), v = line.Substring(e + 1).Trim();
+                if (k == "folder") backupFolder = v;
+                else if (k == "time") backupTime = v;
+                else if (k == "last") backupLast = v;
+            }
+        }
+        catch { }
+    }
+
+    private static void SaveBackupCfg()
+    {
+        try
+        {
+            File.WriteAllText(BackupCfgPath(),
+                "folder=" + backupFolder + "\r\ntime=" + backupTime + "\r\nlast=" + backupLast + "\r\n");
+        }
+        catch { }
+    }
+
+    // First run: the vendor's presets win, otherwise the customer chooses.
+    private static void BackupFirstRun()
+    {
+        LoadBackupCfg();
+        string presetDir = Cfg("bkfolder", "");
+        string presetTime = Cfg("bktime", "");
+        if (backupFolder.Length == 0 && presetDir.Length > 0)
+        {
+            backupFolder = presetDir;
+            backupTime = presetTime.Length > 0 ? presetTime : "23:00";
+            SaveBackupCfg();
+            return;
+        }
+        if (backupFolder.Length > 0) return;
+        string dir, time;
+        if (Shubbak.Design.BackupDialog.Setup(presetDir, presetTime.Length > 0 ? presetTime : "23:00", out dir, out time))
+        {
+            backupFolder = dir;
+            backupTime = time;
+            SaveBackupCfg();
+        }
+    }
+
+    // Settings can be changed at any time from the icon next to the clock.
+    private static void BackupSettings()
+    {
+        string dir, time;
+        if (!Shubbak.Design.BackupDialog.Setup(backupFolder, backupTime, out dir, out time)) return;
+        backupFolder = dir;
+        backupTime = time;
+        SaveBackupCfg();
+        MaybeBackup(true);
+    }
+
+    private static void MaybeBackup(bool force)
+    {
+        if (backupFolder == null || backupFolder.Trim().Length == 0) return;
+        if (!Directory.Exists(backupFolder))
+        {
+            try { Directory.CreateDirectory(backupFolder); }
+            catch { Log("backup folder missing: " + backupFolder); return; }
+        }
+        DateTime now = DateTime.Now;
+        string today = now.ToString("yyyy-MM-dd");
+        if (!force)
+        {
+            if (backupLast == today) return;
+            TimeSpan at;
+            if (!TimeSpan.TryParse(backupTime, out at)) at = new TimeSpan(23, 0, 0);
+            if (now.TimeOfDay < at) return;
+        }
+        try
+        {
+            string path = DumpTo(backupFolder);
+            backupLast = today;
+            SaveBackupCfg();
+            Log("backup done: " + path);
+            Balloon("اتعملت نسخة احتياطية", Path.GetFileName(path));
+        }
+        catch (Exception ex)
+        {
+            Log("backup failed: " + ex.Message);
+            Balloon("النسخة الاحتياطية فشلت", ex.Message);
+        }
+    }
+
+    // One check a minute; the catch-up for a machine that was off happens on the first tick.
+    private static void StartBackupScheduler()
+    {
+        if (Cfg("db", "none") != "maria") return;
+        BackupFirstRun();
+        try
+        {
+            System.Windows.Forms.Timer t = new System.Windows.Forms.Timer();
+            t.Interval = 60000;
+            t.Tick += delegate { try { MaybeBackup(false); } catch (Exception ex) { Log("backup tick: " + ex.Message); } };
+            t.Start();
+        }
+        catch (Exception ex) { Log("backup scheduler: " + ex.Message); }
+        MaybeBackup(false);
+        StartTray();
+    }
+
+    private static void Balloon(string title, string text)
+    {
+        try { if (tray != null) tray.ShowBalloonTip(5000, title, text, ToolTipIcon.Info); } catch { }
+    }
+
+    // The app has no window of its own, so the tray icon is where the customer changes the
+    // backup settings or takes one now.
+    private static void StartTray()
+    {
+        try
+        {
+            tray = new NotifyIcon();
+            try { tray.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+            tray.Text = "شبّاك";
+            tray.Visible = true;
+            ContextMenuStrip menu = new ContextMenuStrip();
+            menu.RightToLeft = RightToLeft.Yes;
+            menu.Items.Add("نسخ احتياطي الآن", null, delegate { MaybeBackup(true); });
+            menu.Items.Add("إعدادات النسخ الاحتياطي", null, delegate { BackupSettings(); });
+            menu.Items.Add("فتح مجلد النسخ", null, delegate
+            {
+                try { if (Directory.Exists(backupFolder)) Process.Start("explorer.exe", "\"" + backupFolder + "\""); } catch { }
+            });
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("إغلاق البرنامج", null, delegate { try { Shutdown(); Application.Exit(); } catch { } });
+            tray.ContextMenuStrip = menu;
+            tray.DoubleClick += delegate { try { Process.Start("explorer.exe", "\"" + backupFolder + "\""); } catch { } };
+        }
+        catch (Exception ex) { Log("tray: " + ex.Message); }
+    }
+
+    // One file the customer can keep: a zip holding a full dump of the app's database.
+    // Works while the app runs and while it is locked (the database is started when needed).
+    internal static string DumpTo(string outDir)
+    {
+        if (Cfg("db", "none") != "maria") throw new IOException("النسخة دي مش فيها قاعدة بيانات.");
+        bool started = false;
+        if (dbProc == null || dbProc.HasExited)
+        {
+            if (string.IsNullOrEmpty(bundleExe)) throw new IOException("مقدرتش ألاقي ملف البرنامج.");
+            EnsureExtracted(bundleExe, bundleOff, bundleLen);
+            StartDatabase();
+            started = true;
+        }
+        try
+        {
+            string baseDir = Path.Combine(appDir, "maria");
+            string bin = Path.Combine(baseDir, "bin");
+            string dump = FirstExisting(bin, "mariadb-dump.exe", "mysqldump.exe");
+            if (dump == null) throw new IOException("أداة التصدير مش موجودة في النسخة دي.");
+            string dbName = Cfg("dbname", "app");
+            string user = Cfg("dbuser", "root");
+            string pass = Cfg("dbpass", "");
+            string stamp = DateTime.Now.ToString("yyyy-MM-dd-HHmmss");
+            string tmp = Path.Combine(Path.GetTempPath(), "shubbak-backup-" + stamp);
+            Directory.CreateDirectory(tmp);
+            string sql = Path.Combine(tmp, dbName + ".sql");
+            string cnf = Path.Combine(tmp, "client.cnf");
+            File.WriteAllText(cnf, "[client]\r\nuser=" + user + "\r\npassword=" + pass + "\r\nhost=127.0.0.1\r\nport=" + dbPort + "\r\n");
+            string args = "--defaults-extra-file=\"" + cnf + "\" --single-transaction --routines --triggers --databases `" + dbName + "`";
+            Process p = Start(dump, args, bin, true);
+            using (StreamReader r = p.StandardOutput)
+            using (StreamWriter w = new StreamWriter(sql, false, new UTF8Encoding(false)))
+            {
+                string line;
+                while ((line = r.ReadLine()) != null) w.WriteLine(line);
+            }
+            if (!p.WaitForExit(600000)) { try { p.Kill(); } catch { } throw new IOException("التصدير أخد وقت طويل أوي."); }
+            if (p.ExitCode != 0) throw new IOException("التصدير فشل. جرب تاني، ولو كرر شوف mysql-error.log.");
+            if (!Directory.Exists(outDir)) Directory.CreateDirectory(outDir);
+            string outZip = Path.Combine(outDir, "shubbak-backup-" + stamp + ".zip");
+            if (File.Exists(outZip)) File.Delete(outZip);
+            using (ZipArchive z = ZipFile.Open(outZip, ZipArchiveMode.Create))
+                z.CreateEntryFromFile(sql, dbName + ".sql", CompressionLevel.Optimal);
+            try { Directory.Delete(tmp, true); } catch { }
+            PruneBackups(outDir);
+            Log("backup written: " + outZip);
+            return outZip;
+        }
+        finally
+        {
+            if (started)
+            {
+                try { if (dbProc != null && !dbProc.HasExited) { dbProc.Kill(); dbProc.WaitForExit(10000); } } catch { }
+            }
+        }
+    }
+
+    // Newest BackupKeep files stay; anything older is removed. Only files this app made.
+    private static void PruneBackups(string dir)
+    {
+        try
+        {
+            string[] files = Directory.GetFiles(dir, "shubbak-backup-*.zip");
+            Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < files.Length - BackupKeep; i++)
+            {
+                try { File.Delete(files[i]); Log("backup pruned: " + files[i]); } catch { }
+            }
+        }
+        catch { }
+    }
+
+    // The manual button on the locked screen: one zip on the desktop.
+    internal static string BackupDatabase()
+    {
+        string dir = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) dir = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        return DumpTo(dir);
     }
 
     // ---------------- MariaDB ----------------

@@ -11,12 +11,25 @@ using Shubbak.Hwid;
 // Subscription / license gate for bundle apps. Config keys in shubbak.cfg:
 // lic=1 licexp=days|date|none licdays=30 licdate=yyyy-MM-dd licbind=0|1
 // lichwid=ABCD-1234-EFGH-5678[,WXYZ-....]  one subscription can cover several machines
+// trial=1 trialdays=14 trialdev=<name> trialphone=<number> trialmsg=<message>
+// trialwelcome=<text> trialwelcomesecs=5 trialvideo=<url>  welcome card and its demo-video QR
+//   (the QR is drawn only when trialvideo is set)
+// trialwelcomemode=once|always  the welcome card once, or on every open; on the opens that
+//   skip it a small strip shows how many days are left
+// trialwa=<digits> trialwamsg=<text>  the WhatsApp call on the ended screen
+// bkfolder=<dir> bktime=HH:mm  optional presets for the daily backup
+//   a trial build: no Hardware ID, the clock starts at the first open, and when the days
+//   run out the app shows trialmsg with the developer's name and number from step 6.
 // afterkind=url|html|msg afterurl=... aftermsg=... afterhtml64=<base64>
 internal static partial class BundleProgram
 {
     // Hardware fingerprint of this machine: disk + motherboard serial (shared/Hwid.cs).
     // "" when the machine reports no usable serial; an unreadable machine is treated as
     // unknown, never as a mismatch, so it can never lock a paying customer out.
+    // True when this run is the very first open of a trial build: the welcome screen is
+    // shown once, right after the licence check passes.
+    internal static bool FirstOpen;
+
     private static string Hwid()
     {
         try { return HwidWin.Id(); } catch { return ""; }
@@ -48,13 +61,117 @@ internal static partial class BundleProgram
 
     private static long Tk(Dictionary<string, string> d, string k) { string v; long r; return d.TryGetValue(k, out v) && long.TryParse(v, out r) ? r : 0; }
 
-    // null = allowed, otherwise a short reason: expired | clock | device
+    // ---- trial builds ------------------------------------------------------------
+    // A trial is not tied to any machine: the clock starts the first time the app opens.
+    // The first-open stamp is mirrored in four places (the file next to the app, two
+    // per-user folders and the registry), and the earliest one found anywhere wins, so
+    // deleting one file does not restart the count.
+    private static string StateId()
+    {
+        string id = Cfg("stateid", "");
+        if (id.Length > 0) return id;
+        try
+        {
+            using (SHA256 sha = SHA256.Create())
+            {
+                byte[] h = sha.ComputeHash(Encoding.UTF8.GetBytes(
+                    Cfg("lichwid", "") + "|" + Cfg("licexp", "") + "|" + Cfg("licdays", "") + "|" +
+                    Cfg("licdate", "") + "|" + Cfg("trialdays", "") + "|" + Cfg("trialmsg", "")));
+                StringBuilder b = new StringBuilder();
+                for (int i = 0; i < 6; i++) b.Append(h[i].ToString("x2"));
+                return b.ToString();
+            }
+        }
+        catch { return "shubbak"; }
+    }
+
+    private static List<string> MirrorPaths()
+    {
+        List<string> paths = new List<string>();
+        try { string a = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData); if (a.Length > 0) paths.Add(Path.Combine(Path.Combine(a, "Shubbak"), StateId() + ".dat")); } catch { }
+        try { string a = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData); if (a.Length > 0) paths.Add(Path.Combine(Path.Combine(a, "Shubbak"), StateId() + ".dat")); } catch { }
+        return paths;
+    }
+
+    private static long RegFirst()
+    {
+        try
+        {
+            using (RegistryKey k = Registry.CurrentUser.OpenSubKey(@"Software\Shubbak\" + StateId()))
+            {
+                if (k == null) return 0;
+                object v = k.GetValue("first");
+                return v == null ? 0 : Convert.ToInt64(v);
+            }
+        }
+        catch { return 0; }
+    }
+
+    private static void RegFirstSet(long ticks)
+    {
+        try
+        {
+            using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Shubbak\" + StateId()))
+                if (k != null) k.SetValue("first", ticks, RegistryValueKind.QWord);
+        }
+        catch { }
+    }
+
+    // The first open ever seen on this machine, recorded everywhere when it is new.
+    private static long FirstRun(string sp, Dictionary<string, string> st, long now, out bool isNew)
+    {
+        long first = Tk(st, "first");
+        foreach (string p in MirrorPaths())
+        {
+            long v = Tk(LoadState(p), "first");
+            if (v > 0 && (first == 0 || v < first)) first = v;
+        }
+        long r = RegFirst();
+        if (r > 0 && (first == 0 || r < first)) first = r;
+        isNew = first == 0;
+        if (first == 0) first = now;
+        st["first"] = first.ToString();
+        SaveState(sp, st);
+        foreach (string p in MirrorPaths())
+        {
+            Dictionary<string, string> d = LoadState(p);
+            d["first"] = first.ToString();
+            SaveState(p, d);
+        }
+        RegFirstSet(first);
+        return first;
+    }
+
+    // Refuses a clock that was put back: the last open is remembered in the main file.
+    private static string Clock(string sp, Dictionary<string, string> st, long now)
+    {
+        long last = Tk(st, "last");
+        if (last > 0 && now < last - TimeSpan.FromMinutes(10).Ticks) { SaveState(sp, st); return "clock"; }
+        if (now > last) { st["last"] = now.ToString(); SaveState(sp, st); }
+        return null;
+    }
+
+    // null = allowed, otherwise a short reason: expired | clock | device | trial
     internal static string LicenseCheck(DateTime nowUtc)
     {
         string sp = Path.Combine(root, "lic.dat");
         Dictionary<string, string> st = LoadState(sp);
         long now = nowUtc.Ticks;
         string hwid = Hwid();
+
+        // Trial build: no Hardware ID at all, only the days counted from the first open.
+        if (Cfg("trial", "0") == "1")
+        {
+            bool firstOpen;
+            long tf = FirstRun(sp, st, now, out firstOpen);
+            FirstOpen = firstOpen;
+            string ck = Clock(sp, st, now);
+            if (ck != null) return ck;
+            int tdays = 14;
+            int.TryParse(Cfg("trialdays", "14"), out tdays);
+            if (tdays > 0 && now > tf + TimeSpan.FromDays(tdays).Ticks) return "trial";
+            return null;
+        }
         // Fully offline: the Hardware ID the builder wrote into the app is the rule
         List<string> want = WantHwids();
         if (want.Count > 0)
@@ -116,7 +233,7 @@ internal static partial class BundleProgram
                 Label m = new Label { Text = message, AutoSize = false, Bounds = new System.Drawing.Rectangle(18, 18, 484, 60), ForeColor = f.ForeColor, TextAlign = System.Drawing.ContentAlignment.TopRight };
                 Label cap = new Label { Text = "بصمة الجهاز / Hardware ID", AutoSize = false, Bounds = new System.Drawing.Rectangle(18, 84, 484, 20), ForeColor = System.Drawing.Color.FromArgb(147, 169, 199), TextAlign = System.Drawing.ContentAlignment.TopRight };
                 TextBox id = new TextBox { Text = hwid.Length > 0 ? hwid : "تعذّر قراءة البصمة", ReadOnly = true, Bounds = new System.Drawing.Rectangle(18, 108, 484, 30), BackColor = System.Drawing.Color.FromArgb(7, 18, 32), ForeColor = f.ForeColor, BorderStyle = BorderStyle.FixedSingle, TextAlign = HorizontalAlignment.Center, Font = new System.Drawing.Font("Consolas", 12f, System.Drawing.FontStyle.Bold) };
-                Label help = new Label { Text = phone.Length > 0 ? "ابعت الرقم ده للمطوّر على: " + phone : "ابعت الرقم ده للمطوّر.", AutoSize = false, Bounds = new System.Drawing.Rectangle(18, 146, 484, 22), ForeColor = System.Drawing.Color.FromArgb(122, 200, 255), TextAlign = System.Drawing.ContentAlignment.TopRight };
+                Label help = new Label { Text = phone.Length > 0 ? "رقم الدعم: " + phone + " — ابعت بصمة الجهاز دي للمطوّر." : "ابعت بصمة الجهاز دي للمطوّر.", AutoSize = false, Bounds = new System.Drawing.Rectangle(18, 146, 484, 22), ForeColor = System.Drawing.Color.FromArgb(122, 200, 255), TextAlign = System.Drawing.ContentAlignment.TopRight };
                 Button ok = new Button { Text = "تمام", Bounds = new System.Drawing.Rectangle(210, 184, 100, 32), FlatStyle = FlatStyle.Flat, BackColor = System.Drawing.Color.FromArgb(41, 163, 255), ForeColor = System.Drawing.Color.FromArgb(4, 18, 31) };
                 ok.Click += delegate { f.Close(); };
 
@@ -132,19 +249,86 @@ internal static partial class BundleProgram
         }
     }
 
+    // Everything the customer reads on the trial screens, straight from the builder's step 6.
+    // An empty field falls back to a sensible default, so a blank page never shows a blank screen.
+    private static Shubbak.Design.TrialCopy TrialCfg()
+    {
+        Shubbak.Design.TrialCopy c = new Shubbak.Design.TrialCopy();
+        c.WelcomeTitle = Cfg("trialwelcometitle", c.WelcomeTitle);
+        c.WelcomeText = Cfg("trialwelcome", "أهلاً بيك. النسخة دي تجريبية — جرّبها براحتك، ولو عجبتك كلّم المطوّر للاشتراك.");
+        int secs = 5;
+        int.TryParse(Cfg("trialwelcomesecs", "5"), out secs);
+        c.WelcomeSeconds = secs;
+        c.VideoUrl = Cfg("trialvideo", "");
+        c.EndTitle = Cfg("trialendtitle", c.EndTitle);
+        c.EndText = Cfg("trialmsg", "انتهت الفترة التجريبية للبرنامج. للاستمرار في الاستخدام كلّم المطوّر.");
+        c.DevName = Cfg("trialdev", "");
+        c.DevPhone = Cfg("trialphone", "");
+        c.WhatsApp = Cfg("trialwa", "");
+        c.WhatsAppText = Cfg("trialwamsg", c.WhatsAppText);
+        return c;
+    }
+
+    // First open of a trial: the vendor's welcome title and text, held on screen for the
+    // seconds he chose, with the demo-video QR when he set a link.
+    private static void ShowTrialWelcome()
+    {
+        Shubbak.Design.TrialScreen.Welcome(TrialCfg());
+    }
+
+    // Whole days left in the trial (-1 when this is not a trial build).
+    private static int TrialDaysLeft(DateTime nowUtc)
+    {
+        if (Cfg("trial", "0") != "1") return -1;
+        string sp = Path.Combine(root, "lic.dat");
+        Dictionary<string, string> st = LoadState(sp);
+        long first = Tk(st, "first");
+        foreach (string p in MirrorPaths())
+        {
+            long v = Tk(LoadState(p), "first");
+            if (v > 0 && (first == 0 || v < first)) first = v;
+        }
+        long r = RegFirst();
+        if (r > 0 && (first == 0 || r < first)) first = r;
+        if (first == 0) return -1;
+        int days = 14;
+        int.TryParse(Cfg("trialdays", "14"), out days);
+        long left = first + TimeSpan.FromDays(days).Ticks - nowUtc.Ticks;
+        if (left <= 0) return 0;
+        return (int)(left / TimeSpan.TicksPerDay);
+    }
+
     private static bool LicenseOk()
     {
         if (Cfg("lic", "0") != "1") return true;
         string why = LicenseCheck(DateTime.UtcNow);
-        if (why == null) { Log("license ok"); return true; }
+        if (why == null)
+        {
+            Log("license ok");
+            bool everyOpen = Cfg("trialwelcomemode", "once") == "always";
+            if (FirstOpen || everyOpen) { FirstOpen = false; ShowTrialWelcome(); }
+            else
+            {
+                int left = TrialDaysLeft(DateTime.UtcNow);
+                if (left >= 0) Shubbak.Design.TrialScreen.Badge(left, TrialCfg());
+            }
+            return true;
+        }
         Log("license blocked: " + why);
         try
         {
             string kind = Cfg("afterkind", "msg");
             string after = Cfg("afterurl", "");
+            if (why == "trial")
+            {
+                // Title, text, contact and button label all come from the builder's step 6.
+                // A locked customer keeps his data: the ended screen can dump the database.
+                Shubbak.Design.TrialScreen.Ended(TrialCfg(), Cfg("db", "none") == "maria" ? (Func<string>)BackupDatabase : null);
+                return false;
+            }
             if (why == "device" || why == "offline" || why == "clock")
             {
-                string m = why == "device" ? "البرنامج ده مش مسموح يشتغل على الجهاز ده." : why == "clock" ? "ساعة الجهاز اتغيّرت. صحّح التاريخ والوقت." : "محتاج اتصال بالإنترنت للتحقق من الاشتراك.";
+                string m = why == "device" ? "هذا البرنامج غير مخصص لهذا الجهاز." : why == "clock" ? "ساعة الجهاز اتغيّرت. صحّح التاريخ والوقت." : "محتاج اتصال بالإنترنت للتحقق من الاشتراك.";
                 ShowBlocked(m, Hwid());
                 return false;
             }
