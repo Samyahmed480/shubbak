@@ -626,11 +626,10 @@ internal sealed class BuilderForm : Form
     private TextBox licHwidBox;
     private Button licHwidRead;
     private CheckBox licBindCheck;
-    private SkinSpin licGraceBox;
-    private Label licHwidLabel, licGraceLabel;
+    private Label licHwidLabel;
 
     private readonly Label versionHint;
-    public const string ProgramVersion = "10.10.11";
+    public const string ProgramVersion = "10.10.12";
     private readonly TextBox logoUrlBox;
     private readonly TextBox introUrlBox;
     private readonly SkinSpin secondsBox;
@@ -1143,7 +1142,7 @@ internal sealed class BuilderForm : Form
         licDaysBox = new SkinSpin(); licDaysBox.Minimum = 0; licDaysBox.Maximum = 3650; licDaysBox.Value = 30; licDaysBox.BackColor = Theme.Field; licDaysBox.ForeColor = Theme.Text; licCard.Controls.Add(licDaysBox);
         licDatePick = new DateTimePicker(); licDatePick.Format = DateTimePickerFormat.Short; licDatePick.Value = DateTime.Today.AddDays(30); licCard.Controls.Add(licDatePick);
         // Hardware ID: the customer's machine fingerprint, read with Shubbak-HWID.exe.
-        licHwidLabel = MakeLabel("Hardware ID للعميل (من أداة Shubbak-HWID.exe)", 9f, FontStyle.Bold, Theme.Muted, new Point(14, 0)); licCard.Controls.Add(licHwidLabel);
+        licHwidLabel = MakeLabel("Hardware ID للعميل (من Shubbak-HWID.exe أو shubbak --hwid)", 9f, FontStyle.Bold, Theme.Muted, new Point(14, 0)); licCard.Controls.Add(licHwidLabel);
         licHwidBox = new TextBox(); licHwidBox.RightToLeft = RightToLeft.No; licHwidBox.BackColor = Theme.Field; licHwidBox.ForeColor = Theme.Text; licHwidBox.BorderStyle = BorderStyle.FixedSingle; licHwidBox.CharacterCasing = CharacterCasing.Upper; licHwidBox.Font = Theme.F(10f, FontStyle.Bold); licHwidBox.TextChanged += delegate { licHwidBox.ForeColor = licHwidBox.Text.Trim().Length == 0 || Fingerprint.Valid(licHwidBox.Text) ? Theme.Text : Theme.Red; }; licCard.Controls.Add(licHwidBox);
         licHwidRead = new Button(); licHwidRead.Text = "بصمة الجهاز ده"; licHwidRead.FlatStyle = FlatStyle.Flat; licHwidRead.FlatAppearance.BorderColor = Theme.Blue; licHwidRead.FlatAppearance.BorderSize = 1; licHwidRead.BackColor = Color.FromArgb(9, 26, 47); licHwidRead.ForeColor = Theme.BlueLight; licHwidRead.Font = Theme.F(9f, FontStyle.Bold); licHwidRead.Cursor = Cursors.Hand; licHwidRead.RightToLeft = RightToLeft.Yes;
         licHwidRead.Click += delegate
@@ -1154,9 +1153,7 @@ internal sealed class BuilderForm : Form
         };
         licCard.Controls.Add(licHwidRead);
         licBindCheck = LicCheck("ربط تلقائي أول تشغيل (لو الخانة فوق فاضية)", false); licCard.Controls.Add(licBindCheck);
-        licGraceLabel = MakeLabel("أيام السماح لو النت قطع", 9f, FontStyle.Bold, Theme.Muted, new Point(14, 0)); licCard.Controls.Add(licGraceLabel);
-        licGraceBox = new SkinSpin(); licGraceBox.Minimum = 0; licGraceBox.Maximum = 90; licGraceBox.Value = 7; licGraceBox.BackColor = Theme.Field; licGraceBox.ForeColor = Theme.Text; licCard.Controls.Add(licGraceBox);
-        licNoteOffline = MakeLabel("أوفلاين: بيقفل البرنامج على جهاز واحد ويتحقق من التاريخ فقط. العدد 2+ محتاج سيرفر.", 8.25f, FontStyle.Regular, Theme.Hint, new Point(14, 0)); licCard.Controls.Add(licNoteOffline);
+        licNoteOffline = MakeLabel("أوفلاين بالكامل: البرنامج بيتحقق من التاريخ ومن بصمة الجهاز، ومفيش أي اتصال بسيرفر.", 8.5f, FontStyle.Regular, Theme.Hint, new Point(14, 0)); licCard.Controls.Add(licNoteOffline);
         licAfterLabel = MakeLabel("بعد انتهاء الاشتراك يفتح", 9f, FontStyle.Bold, Theme.Muted, new Point(14, 0)); licCard.Controls.Add(licAfterLabel);
         licAfterKind = new SkinCombo(); licAfterKind.Items.AddRange(new object[] { "رابط موقع", "صفحة HTML (ملف)", "رسالة جاهزة" }); licAfterKind.SelectedIndex = 0; licAfterKind.RightToLeft = RightToLeft.Yes; licAfterKind.SelectedIndexChanged += delegate { LayoutLic(); }; licCard.Controls.Add(licAfterKind);
         licAfterUrl = new TextBox(); licAfterUrl.RightToLeft = RightToLeft.No; licAfterUrl.BackColor = Theme.Field; licAfterUrl.ForeColor = Theme.Text; licAfterUrl.BorderStyle = BorderStyle.FixedSingle; licAfterUrl.Text = ""; licCard.Controls.Add(licAfterUrl);
@@ -2390,34 +2387,37 @@ internal sealed class BuilderForm : Form
         CheckBox c = new SkinCheck(); c.Text = text; c.Checked = on; c.ForeColor = Theme.Text; c.RightToLeft = RightToLeft.Yes; return c;
     }
 
-    // Shows only the controls that belong to the chosen options and stacks them from the top.
+    // Shows only the controls that belong to the chosen options and stacks them in one
+    // right-aligned column: label, then its field under it, then the next label.
     private void LayoutLic()
     {
         try
         {
-            int R = 676, y = 40;
-            licEnable.SetBounds(360, y, 316, 24); y += 34;
+            const int R = 676, W = 662;
+            int y = 44;
+            licEnable.SetBounds(360, y, 316, 24); y += 36;
             bool on = licEnable.Checked;
-            foreach (Control c in new Control[] { licRDays, licRDate, licRNone, licDaysBox, licDatePick, licNoteOffline, licAfterLabel, licAfterKind, licAfterUrl, licAfterMsg, licAfterHtml, licHwidLabel, licHwidBox, licHwidRead, licBindCheck, licGraceLabel, licGraceBox })
+            foreach (Control c in new Control[] { licRDays, licRDate, licRNone, licDaysBox, licDatePick, licNoteOffline, licAfterLabel, licAfterKind, licAfterUrl, licAfterMsg, licAfterHtml, licHwidLabel, licHwidBox, licHwidRead, licBindCheck })
                 c.Visible = false;
             if (on)
             {
-                licRDays.SetBounds(480, y, 196, 24); licRDays.Visible = true; licDaysBox.SetBounds(340, y, 100, 24); licDaysBox.Visible = licRDays.Checked; y += 30;
-                licRDate.SetBounds(480, y, 196, 24); licRDate.Visible = true; licDatePick.SetBounds(300, y, 140, 24); licDatePick.Visible = licRDate.Checked; y += 30;
-                licRNone.SetBounds(480, y, 196, 24); licRNone.Visible = true; y += 40;
-                // Hardware ID + binding + grace
-                licHwidLabel.Visible = true; licHwidLabel.Location = new Point(14, y + 2);
-                licHwidBox.SetBounds(380, y, 290, 26); licHwidBox.Visible = true;
-                licHwidRead.SetBounds(232, y - 1, 140, 28); licHwidRead.Visible = true; y += 34;
-                licBindCheck.SetBounds(380, y, 290, 24); licBindCheck.Visible = true;
-                licGraceLabel.Visible = true; licGraceLabel.Location = new Point(14, y + 2);
-                licGraceBox.SetBounds(306, y, 60, 24); licGraceBox.Visible = true; y += 34;
-                licNoteOffline.Location = new Point(14, y); licNoteOffline.Visible = true; y += 26;
-                y += 10;
-                licAfterLabel.Visible = true; licAfterLabel.Location = new Point(14, y + 2); licAfterKind.SetBounds(480, y, 190, 24); licAfterKind.Visible = true; y += 34;
-                if (licAfterKind.SelectedIndex == 0) { licAfterUrl.SetBounds(14, y, 656, 24); licAfterUrl.Visible = true; y += 30; }
-                else if (licAfterKind.SelectedIndex == 1) { licAfterHtml.SetBounds(14, y, 656, 60); licAfterHtml.Visible = true; y += 66; }
-                else { licAfterMsg.SetBounds(14, y, 656, 70); licAfterMsg.Visible = true; y += 76; }
+                licRDays.SetBounds(480, y, 196, 24); licRDays.Visible = true;
+                licDaysBox.SetBounds(356, y, 110, 24); licDaysBox.Visible = licRDays.Checked; y += 32;
+                licRDate.SetBounds(480, y, 196, 24); licRDate.Visible = true;
+                licDatePick.SetBounds(340, y, 126, 24); licDatePick.Visible = licRDate.Checked; y += 32;
+                licRNone.SetBounds(480, y, 196, 24); licRNone.Visible = true; y += 44;
+
+                RightLabel(licHwidLabel, 14, y, W); y += 24;
+                licHwidBox.SetBounds(14, y, W, 30); licHwidBox.Visible = true; y += 38;
+                licHwidRead.SetBounds(R - 150, y, 150, 32); licHwidRead.Visible = true; y += 44;
+                licBindCheck.SetBounds(300, y, 376, 24); licBindCheck.Visible = true; y += 34;
+                RightLabel(licNoteOffline, 14, y, W); y += 36;
+
+                RightLabel(licAfterLabel, 14, y, W); y += 24;
+                licAfterKind.SetBounds(R - 210, y, 210, 26); licAfterKind.Visible = true; y += 38;
+                if (licAfterKind.SelectedIndex == 0) { licAfterUrl.SetBounds(14, y, W, 26); licAfterUrl.Visible = true; y += 34; }
+                else if (licAfterKind.SelectedIndex == 1) { licAfterHtml.SetBounds(14, y, W, 60); licAfterHtml.Visible = true; y += 66; }
+                else { licAfterMsg.SetBounds(14, y, W, 70); licAfterMsg.Visible = true; y += 76; }
             }
             licCard.SetBounds(0, 66, 690, y + 14);
             int sy = 40;
@@ -2434,6 +2434,17 @@ internal sealed class BuilderForm : Form
             licCard.Invalidate(); setCard.Invalidate(); UpdateLicScroll();
         }
         catch { }
+    }
+
+    // A label that fills the card width and reads from the right edge, so every label in
+    // the column starts at the same place as the fields under it.
+    private static void RightLabel(Label l, int x, int y, int w)
+    {
+        if (l == null) return;
+        l.AutoSize = false;
+        l.SetBounds(x, y, w, 22);
+        l.TextAlign = ContentAlignment.MiddleRight;
+        l.Visible = true;
     }
 
     private string BuildLicenseCfg(BundleSpec s)
@@ -2562,7 +2573,7 @@ internal sealed class BuilderForm : Form
             bool wantBrowser = embedBrowser.Checked;
             Runtimes.Win7 = phpVer.StartsWith("7.");
             if (licEnable.Checked && licAfterKind.SelectedIndex == 1 && !File.Exists(licAfterHtml.Text)) { Status("اختار ملف HTML بتاع صفحة انتهاء الاشتراك.", false); ShowSection(6); return; }
-            if (licEnable.Checked && licHwidBox.Text.Trim().Length > 0 && !Fingerprint.Valid(licHwidBox.Text)) { Status("الـHardware ID مش مظبوط. لازم يبقى 16 رمز بالشكل ABCD-1234-EFGH-5678 (أو نفس الرقم من غير شرطات).", false); ShowSection(6); return; }
+            if (licEnable.Checked && licHwidBox.Text.Trim().Length > 0 && !Fingerprint.Valid(licHwidBox.Text)) { Status("الـHardware ID مش مظبوط: 16 رمز بالشكل ABCD-1234-EFGH-5678، وآخر رمز Checksum بيلقط أي غلطة في النسخ. شغّل Shubbak-HWID.exe --copy على جهاز العميل والصق الرقم زي ما هو.", false); ShowSection(6); return; }
             int outKind = licOutKind.SelectedIndex; string setupName = licSetupName.Text.Trim(); bool lDesk = licDesk.Checked, lMenu = licMenu.Checked, lUn = licUninst.Checked;
             string licCfgText = BuildLicenseCfg(null);
             if (lanCheck != null && lanCheck.Checked)
