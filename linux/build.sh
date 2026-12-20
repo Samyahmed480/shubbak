@@ -32,9 +32,9 @@ GUI="-r:$REF/System.Drawing.dll -r:$REF/System.Windows.Forms.dll"
 S=../src
 $DOTNET "$CSC" $COMMON -target:winexe -win32res:build/ver.res $REFS $GUI -out:app/Res/SiteApp.exe $S/Launcher.cs
 $DOTNET "$CSC" $COMMON -target:winexe -win32res:build/ver.res -main:BundleProgram $REFS $GUI \
-  -r:$REF/System.IO.Compression.dll -r:$REF/System.IO.Compression.FileSystem.dll -r:$REF/Facades/System.Runtime.dll \
+  -r:$REF/System.IO.Compression.dll -r:$REF/System.IO.Compression.FileSystem.dll -r:$REF/System.Management.dll -r:$REF/Facades/System.Runtime.dll \
   -resource:../build/qrcode.js,qrcode.js -out:app/Res/BundleApp.exe \
-  $S/Launcher.cs $S/Bundle.cs $S/License.cs $S/Compat.cs $S/Lan.cs $S/Qr.cs
+  $S/Launcher.cs $S/Bundle.cs $S/License.cs $S/Compat.cs $S/Lan.cs $S/Qr.cs $S/HwidWin.cs ../shared/Hwid.cs
 $DOTNET "$CSC" $COMMON -target:winexe -win32res:build/ver_icon.res $REFS $GUI -out:app/Res/SetupApp.exe $S/Setup.cs
 
 echo "== 3. the Linux app"
