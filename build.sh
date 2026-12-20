@@ -21,7 +21,7 @@ $DOTNET $CSC $COMMON -target:winexe -win32res:build/ver.res -main:BundleProgram 
 $DOTNET $CSC $COMMON -target:winexe -win32res:build/ver_icon.res $REFS $GUI -out:out/SetupApp.exe src/Setup.cs
 # The standalone hardware-ID tool: a customer runs it and reads the four groups out to
 # you, and you put them in the subscription's Hardware ID field.
-$DOTNET $CSC $COMMON -target:exe $REFS $GUI -r:$REF/System.Management.dll \
+$DOTNET $CSC $COMMON -target:winexe $REFS $GUI -r:$REF/System.Management.dll \
   -out:out/Shubbak-HWID.exe shared/Hwid.cs src/HwidWin.cs tools/hwid/HwidTool.cs
 
 # The Android templates go into the EXE as resources. A missing or empty one used to be
