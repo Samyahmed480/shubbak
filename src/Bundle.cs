@@ -95,8 +95,11 @@ internal static partial class BundleProgram
             StartLicenseWatch();
             if (!LicenseOk())
             {
-                // Locked: nothing of the app may stay runnable on this machine.
+                // Locked: nothing of the app may stay runnable on this machine, and the
+                // process ends when the customer closes the screen - no window left in the
+                // background and nothing waiting.
                 LockDown();
+                Environment.Exit(0);
                 return;
             }
             try { StartBackupScheduler(); } catch (Exception ex) { Log("backup start: " + ex.Message); }
@@ -491,6 +494,7 @@ internal static partial class BundleProgram
                     LockDown();
                     try { LicenseOk(); } catch { }
                     try { Application.Exit(); } catch { }
+                    try { Environment.Exit(0); } catch { }
                 }
                 catch (Exception ex) { Log("licence watch: " + ex.Message); }
             };
