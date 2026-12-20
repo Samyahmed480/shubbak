@@ -99,8 +99,11 @@ namespace Shubbak.Ui
                 if (id.Length == 0) { licHint.Text = "مقدرتش أقرا سيريال القرص أو الماذربورد على الجهاز ده."; return; }
                 AddDevice(id, true);
             };
+            // Hands over the customer-facing tool: it is embedded in this app, so no download.
+            Button saveTool = MiniButton("حفظ أداة البصمة", 160);
+            saveTool.Click += (s, e) => SaveHwidTool();
             StackPanel devButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
-            devButtons.Children.Add(readBtn); devButtons.Children.Add(addBtn);
+            devButtons.Children.Add(readBtn); devButtons.Children.Add(addBtn); devButtons.Children.Add(saveTool);
 
             if ((licDateBox.Text ?? "").Length == 0) licDateBox.Text = DateTime.Today.AddDays(30).ToString("yyyy-MM-dd");
             licDaysBox.Width = 100; licDateBox.Width = 130; lanPort.Width = 100; lanPass.Width = 280;
@@ -199,6 +202,43 @@ namespace Shubbak.Ui
             Border card = Card();
             card.Child = body;
             return card;
+        }
+
+        void SaveHwidTool()
+        {
+            try
+            {
+                byte[] bytes = Embedded("HwidTool.exe");
+                string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Desktop");
+                if (!Directory.Exists(dir)) dir = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                string path = Path.Combine(dir, "Shubbak-HWID.exe");
+                File.WriteAllBytes(path, bytes);
+                ShowInfo("أداة البصمة", "اتحفظت هنا:\n" + path + "\n\nالملف ده بيتشغّل على ويندوز — ابعته للعميل وهو يشغّله ويقرالك الرقم، أو بـ--copy ينسخه.");
+            }
+            catch (Exception ex) { ShowInfo("أداة البصمة", "مقدرتش أحفظ الأداة: " + ex.Message); }
+        }
+
+        void ShowInfo(string title, string text)
+        {
+            Window w = new Window
+            {
+                Title = title,
+                Width = 540,
+                Height = 250,
+                Background = Br(Palette.Bg),
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                FontFamily = UiFont
+            };
+            StackPanel body = new StackPanel { Spacing = 12, Margin = new Thickness(22) };
+            TextBlock t = Txt(text, 11, TextBrush);
+            t.TextWrapping = TextWrapping.Wrap;
+            body.Children.Add(t);
+            Button ok = MakeButton("تمام");
+            ok.HorizontalAlignment = HorizontalAlignment.Left;
+            ok.Click += (s, e) => w.Close();
+            body.Children.Add(ok);
+            w.Content = body;
+            w.ShowDialog(this);
         }
 
         void ShowDevCard(bool on)
