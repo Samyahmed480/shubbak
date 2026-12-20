@@ -102,6 +102,7 @@ public class Main extends Activity {
         if (req == 7 && chooser != null) { chooser.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(res, d)); chooser = null; } else super.onActivityResult(req, res, d);
     }
     @Override public void onBackPressed() {
+        if (License.handleBack(this)) return;
         if (web != null && web.canGoBack()) web.goBack();
         else { stopService(new Intent(this, Svc.class)); finish(); }
     }

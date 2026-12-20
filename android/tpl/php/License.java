@@ -202,6 +202,17 @@ public final class License {
         catch (Exception e) { Toast.makeText(a, "مفيش تطبيق يفتح اللينك ده.", Toast.LENGTH_LONG).show(); }
     }
 
+    // Once the app is locked the back button closes it for good, the same way closing the
+    // window ends the desktop build.
+    static boolean locked;
+
+    public static boolean handleBack(Activity a) {
+        if (!locked) return false;
+        a.finishAffinity();
+        System.exit(0);
+        return true;
+    }
+
     // ---- the gate ------------------------------------------------------------
     // Runs before anything opens. Calls proceed.run() only when the app may open.
     public static void gate(final Activity a, final Runnable proceed) {
@@ -317,6 +328,7 @@ public final class License {
     }
 
     static void showEnded(final Activity a, final JSONObject cfg) {
+        locked = true;
         LinearLayout root = column(a);
         ScrollView sc = new ScrollView(a);
         sc.setBackgroundColor(BG);
@@ -339,6 +351,7 @@ public final class License {
     }
 
     static void showDenied(final Activity a, final JSONObject cfg) {
+        locked = true;
         LinearLayout root = column(a);
         ScrollView sc = new ScrollView(a);
         sc.setBackgroundColor(BG);
