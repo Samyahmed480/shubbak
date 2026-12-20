@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Text;
 using Avalonia;
@@ -208,12 +209,15 @@ namespace Shubbak.Ui
         {
             try
             {
-                byte[] bytes = Embedded("HwidTool.exe");
+                // On Linux the tool is part of Shubbak itself (shubbak --hwid-gui), so the
+                // button writes a launcher the vendor can send with the .deb.
                 string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Desktop");
                 if (!Directory.Exists(dir)) dir = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-                string path = Path.Combine(dir, "Shubbak-HWID.exe");
-                File.WriteAllBytes(path, bytes);
-                ShowInfo("أداة البصمة", "اتحفظت هنا:\n" + path + "\n\nالملف ده بيتشغّل على ويندوز — ابعته للعميل وهو يشغّله ويقرالك الرقم، أو بـ--copy ينسخه.");
+                string path = Path.Combine(dir, "Shubbak-HWID.sh");
+                string script = "#!/bin/sh\n# شبّاك — أداة بصمة الجهاز (لينكس)\n# بيفتح نافذة البصمة. محتاج شبّاك مثبّت (deb).\nexec shubbak --hwid-gui \"$@\"\n";
+                File.WriteAllText(path, script);
+                try { Process.Start("chmod", "+x \"" + path + "\""); } catch { }
+                ShowInfo("أداة البصمة", "اتحفظت هنا:\n" + path + "\n\nعلى لينكس الأداة جوه شبّاك نفسه: العميل يشغّل «shubbak-hwid» أو الملف ده، وهتفتح نافذة البصمة. ابعته مع ملف الـdeb.");
             }
             catch (Exception ex) { ShowInfo("أداة البصمة", "مقدرتش أحفظ الأداة: " + ex.Message); }
         }
