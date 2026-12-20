@@ -46,6 +46,7 @@ $DOTNET $CSC $COMMON -target:winexe $REFS $GUI \
   -resource:out/SiteApp.exe,SiteApp.exe \
   -resource:out/BundleApp.exe,BundleApp.exe -resource:out/SetupApp.exe,SetupApp.exe \
   -resource:build/shubbak.ico,shubbak.ico \
+  -resource:out/Shubbak-HWID.exe,hwidtool.exe \
   -resource:android/embed/link.apk,tpl.link.apk -resource:android/embed/link.aab,tpl.link.aab -resource:android/embed/static.apk,tpl.static.apk -resource:android/embed/static.aab,tpl.static.aab \
   -out:out/Shubbak-v$VER.exe src/HwidWin.cs shared/Hwid.cs src/Program.cs src/LogoEditor.cs src/BuildCore.cs src/ImageLoader.cs src/BundleBuild.cs src/Runtimes.cs src/ConfigRewrite.cs src/DropKit.cs src/AutoDetect.cs src/VersionRes.cs src/Skin.cs src/AssetBundler.cs src/AndroidBuild.cs src/AndroidPack.cs src/AndroidForm.cs src/PhpScan.cs shared/UiSpec.cs
 ls -la out/
