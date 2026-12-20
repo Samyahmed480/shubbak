@@ -224,14 +224,9 @@ public final class License {
         if (!trial) {
             String id = deviceId(a);
             JSONArray list = cfg.optJSONArray("hwids");
-            boolean ok = list == null || list.length() == 0;
-            if (!ok) {
-                String mine = clean(id);
-                for (int i = 0; i < list.length(); i++) {
-                    if (clean(list.optString(i, "")).equals(mine) && mine.length() > 0) { ok = true; break; }
-                }
-            }
-            if (!ok) { showDenied(a, cfg); return; }
+            String[] reg = new String[list == null ? 0 : list.length()];
+            for (int i = 0; i < reg.length; i++) reg[i] = list.optString(i, "");
+            if (!LicRule.deviceAllowed(reg, id)) { showDenied(a, cfg); return; }
             proceed.run();
             return;
         }

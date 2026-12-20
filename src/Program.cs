@@ -2242,8 +2242,21 @@ internal sealed class BuilderForm : Form
         }
     }
 
+    // A subscription build with no registered machine would open everywhere, so the build
+    // is refused here instead of shipping it. The runtime refuses it as well.
+    private bool LicenceSettingsOk()
+    {
+        if (licEnable == null || !licEnable.Checked) return true;
+        if (licModeTrial != null && licModeTrial.Checked) return true;
+        if (DeviceIds().Count > 0) return true;
+        Status("مفيش أي جهاز مسجّل في الترخيص. ضيف رقم جهاز واحد على الأقل (أو اختار «نسخة تجريبية») قبل البناء.", false);
+        ShowSection(6);
+        return false;
+    }
+
     private void OpenAndroid()
     {
+        if (!LicenceSettingsOk()) return;
         try
         {
             AndroidJob j = new AndroidJob();
@@ -2302,6 +2315,7 @@ internal sealed class BuilderForm : Form
     private void BuildExe(object sender, EventArgs e)
     {
         if (!BuildCore.IsValidVersion(versionBox.Text)) { Status("رقم الإصدار غلط. اكتبه زي 1.0.0", false); ShowSection(5); versionBox.Focus(); return; }
+        if (!LicenceSettingsOk()) return;
         BuildCore.AppVersion = versionBox.Text.Trim();
         if (appKind != AppKind.Link) { BuildBundle(); return; }
         try

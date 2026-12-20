@@ -17,7 +17,7 @@ REFS="-r:$REF/mscorlib.dll -r:$REF/System.dll -r:$REF/System.Core.dll"
 GUI="-r:$REF/System.Drawing.dll -r:$REF/System.Windows.Forms.dll"
 
 $DOTNET $CSC $COMMON -target:winexe -win32res:build/ver.res $REFS $GUI -out:out/SiteApp.exe src/Launcher.cs
-$DOTNET $CSC $COMMON -target:winexe -win32res:build/ver.res -main:BundleProgram $REFS $GUI -r:$REF/System.IO.Compression.dll -r:$REF/System.IO.Compression.FileSystem.dll -r:$REF/System.Management.dll -r:$REF/Facades/System.Runtime.dll -resource:build/qrcode.js,qrcode.js -out:out/BundleApp.exe src/Launcher.cs src/Bundle.cs src/License.cs shared/TrialDialog.cs shared/BackupDialog.cs src/Compat.cs src/Lan.cs src/Qr.cs src/HwidWin.cs shared/Hwid.cs
+$DOTNET $CSC $COMMON -target:winexe -win32res:build/ver.res -main:BundleProgram $REFS $GUI -r:$REF/System.IO.Compression.dll -r:$REF/System.IO.Compression.FileSystem.dll -r:$REF/System.Management.dll -r:$REF/Facades/System.Runtime.dll -resource:build/qrcode.js,qrcode.js -out:out/BundleApp.exe src/Launcher.cs src/Bundle.cs src/License.cs shared/TrialDialog.cs shared/BackupDialog.cs src/Compat.cs src/Lan.cs src/Qr.cs src/HwidWin.cs shared/Hwid.cs shared/LicenceRule.cs
 $DOTNET $CSC $COMMON -target:winexe -win32res:build/ver_icon.res $REFS $GUI -out:out/SetupApp.exe src/Setup.cs
 # The standalone hardware-ID tool: a customer runs it and reads the four groups out to
 # you, and you put them in the subscription's Hardware ID field.

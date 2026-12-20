@@ -174,21 +174,21 @@ internal static partial class BundleProgram
         }
         // Fully offline: the Hardware ID the builder wrote into the app is the rule
         List<string> want = WantHwids();
-        if (want.Count > 0)
+        if (want.Count > 0 || Cfg("licbind", "0") != "1")
         {
-            // Any registered machine opens the app. A machine whose fingerprint cannot be
-            // read is NOT waved through: an unreadable machine is exactly what a copied
-            // build runs on, so it is a mismatch like any other unknown device.
-            if (!want.Contains(Fingerprint.Normalize(hwid))) return "device";
+            // Registered machines only. An unreadable fingerprint is a mismatch, and a build
+            // that carries no device list at all opens nowhere: the builder refuses to make
+            // one, and an old one is treated the same way here.
+            string why2 = Shubbak.Licence.Rule.Device(want, hwid);
+            if (why2 != null) return why2 == "nodevices" ? "device" : why2;
         }
-        else if (Cfg("licbind", "0") == "1")
+        else
         {
             // bind to the first machine that runs it (off by default)
             string bound = st.ContainsKey("hwid") ? st["hwid"] : "";
             if (bound.Length == 0) { if (hwid.Length > 0) { st["hwid"] = hwid; SaveState(sp, st); } }
             else if (hwid.Length > 0 && Fingerprint.Normalize(bound) != Fingerprint.Normalize(hwid)) return "device";
         }
-        else if (st.ContainsKey("hwid") && hwid.Length > 0 && st["hwid"] != hwid) return "device";
 
         long first = Tk(st, "first"), last = Tk(st, "last");
         if (first == 0) { first = now; st["first"] = first.ToString(); }
