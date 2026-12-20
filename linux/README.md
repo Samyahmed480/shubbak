@@ -9,7 +9,7 @@ The Ubuntu version of Shubbak. Same idea as the Windows builder: give it a site 
 الحزمة الجاهزة (`.deb`) هي الطريقة العادية:
 
 ```
-sudo apt install ./Shubbak_10.10.14_amd64.deb
+sudo apt install ./Shubbak_10.10.15_amd64.deb
 shubbak
 ```
 
