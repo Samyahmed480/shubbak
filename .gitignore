@@ -10,7 +10,6 @@ out/
 *.sql
 *.rar
 *.zip
-android/embed/
 android-templates/
 runtimes/
 uploads/

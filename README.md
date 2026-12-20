@@ -52,7 +52,7 @@ The Windows build needs .NET Framework 4.8 (built into Windows 10 and 11). The U
 ```
 bash build.sh            # بيطلّع out/Shubbak-v*.exe
 ```
-قوالب الأندرويد (`android/embed/*` وحزم PHP) نواتج بناء ومش في المستودع. بتتولّد بـ:
+قوالب الأندرويد للـlink والـstatic (`android/embed/link.apk`, `link.aab`, `static.apk`, `static.aab`) بقت في المستودع عشان البناء يشتغل من أي مكان. قوالب PHP لسه نواتج بناء مش في المستودع (حجمها كبير)، وبتتولّد بـ:
 ```
 python3 android/gen.py --template --kind php --input DIR --dump x.sql --name SHUBBAK_APP_NAME --package com.shubbak.tpl --out OUT
 ```
@@ -97,7 +97,7 @@ Needs the .NET SDK (Roslyn `csc`) with net48 reference assemblies.
 ```
 bash build.sh            # produces out/Shubbak-v*.exe
 ```
-The Android templates (`android/embed/*` and the PHP template parts) are build outputs and are not in the repo. Generate them with:
+The link and static Android templates (`android/embed/link.apk`, `link.aab`, `static.apk`, `static.aab`) are in the repo so the build works anywhere. The PHP templates are still build outputs kept out of the repo (they are large); generate them with:
 ```
 python3 android/gen.py --template --kind php --input DIR --dump x.sql --name SHUBBAK_APP_NAME --package com.shubbak.tpl --out OUT
 ```
