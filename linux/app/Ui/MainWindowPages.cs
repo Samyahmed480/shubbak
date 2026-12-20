@@ -353,9 +353,10 @@ namespace Shubbak.Ui
             summaryName.Text = "اسم البرنامج: " + (nm.Length > 0 ? nm : SuggestedName());
             if (licEnable.IsChecked == true)
             {
-                string hwid = Fingerprint.Normalize(licHwidBox.Text);
+                System.Collections.Generic.List<string> ids = DeviceIds();
+                string hwid = ids.Count > 0 ? Fingerprint.Format(ids[0]) : "";
                 string dur = licRDays.IsChecked == true ? Num(licDaysBox.Text, 30) + " يوم" : licRDate.IsChecked == true ? "لحد " + (licDateBox.Text ?? "").Trim() : "من غير مدة";
-                summaryLic.Text = "الاشتراك: " + dur + (hwid.Length > 0 ? " • مربوط بجهاز " + Fingerprint.Format(hwid) : " • مش مربوط بجهاز");
+                summaryLic.Text = "الاشتراك: " + dur + (hwid.Length > 0 ? " • مربوط بجهاز " + hwid + (ids.Count > 1 ? " (+" + (ids.Count - 1) + " كمان)" : "") : " • مش مربوط بجهاز");
             }
             else summaryLic.Text = "الاشتراك: مقفول";
             summarySrv.Text = "وضع السيرفر: " + (lanCheck.IsChecked == true ? "شغال - بورت " + Num(lanPort.Text, 8080) + (lanAuto.IsChecked == true ? " (تلقائي)" : "") : "مقفول");

@@ -6,6 +6,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Styling;
+using Avalonia.Controls.Presenters;
 using Shubbak.Design;
 using Shubbak.Hwid;
 
@@ -23,7 +25,15 @@ namespace Shubbak.Ui
         readonly RadioButton licRNone = new RadioButton { Content = "من غير مدة", FontSize = 11 };
         readonly TextBox licDaysBox = MakeBox("30");
         readonly TextBox licDateBox = MakeBox("2026-12-31");
-        readonly TextBox licHwidBox = MakeBox("");          // read-only: the registered numbers
+        WrapPanel devChips;             // the registered numbers, one chip each
+        TextBlock devChipsEmpty;        // the "nothing registered yet" line
+        TextBlock devCountText;         // the "n من 10" pill on the device section
+        TextBlock devPosText;           // the same pill on the add-device page
+        TextBlock devListEmpty;         // the empty state of the registered-numbers list
+        Border devListEmptyFrame;       // the frame around that empty state
+        Button devDelBtn;               // "حذف المحدد": only meaningful once a number is in the list
+        StackPanel devSection;          // the developer's name / number / message block
+        Control licOffNote;             // shown while the protection switch is off
         // Mode: a subscription bound to machines, or a trial counted from the first open.
         readonly RadioButton licModeSub = new RadioButton { Content = "اشتراك", IsChecked = true, FontSize = 11 };
         readonly RadioButton licModeTrial = new RadioButton { Content = "نسخة تجريبية", FontSize = 11 };
@@ -83,21 +93,27 @@ namespace Shubbak.Ui
             {
                 c.Foreground = TextBrush; c.FontFamily = UiFont;
                 c.HorizontalAlignment = HorizontalAlignment.Right;
+                // Arabic reads right to left, so the box itself belongs on the right of
+                // its label, not on the left where the default template puts it.
+                c.FlowDirection = FlowDirection.RightToLeft;
             }
             foreach (RadioButton r in new[] { licRDays, licRDate, licRNone })
             {
                 r.Foreground = TextBrush; r.FontFamily = UiFont; r.GroupName = "licexp";
                 r.HorizontalAlignment = HorizontalAlignment.Right;
+                r.FlowDirection = FlowDirection.RightToLeft;
             }
             foreach (RadioButton r in new[] { trialWelcomeOnce, trialWelcomeAlways })
             {
                 r.Foreground = TextBrush; r.FontFamily = UiFont; r.GroupName = "trialwelcome";
                 r.HorizontalAlignment = HorizontalAlignment.Right;
+                r.FlowDirection = FlowDirection.RightToLeft;
             }
             foreach (RadioButton r in new[] { licModeSub, licModeTrial })
             {
                 r.Foreground = TextBrush; r.FontFamily = UiFont; r.GroupName = "licmode";
                 r.HorizontalAlignment = HorizontalAlignment.Right;
+                r.FlowDirection = FlowDirection.RightToLeft;
             }
         }
 
@@ -115,6 +131,129 @@ namespace Shubbak.Ui
             return b;
         }
 
+        // ---------- licence page: layout helpers ----------
+        // The page used to be one flat column of controls, so every field looked like part
+        // of the one above it. These give it sections, a right-aligned label column and a
+        // single place that decides spacing.
+
+        static Control Divider()
+        {
+            return new Border
+            {
+                Height = 1,
+                Background = Br(Palette.CardBorder),
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                Margin = new Thickness(0, 2, 0, 2)
+            };
+        }
+
+        static Control SectionHead(string title, Control aside = null)
+        {
+            Border bar = new Border
+            {
+                Width = 3,
+                Height = 13,
+                CornerRadius = new CornerRadius(2),
+                Background = BlueBrush,
+                Margin = new Thickness(0, 0, 8, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            TextBlock t = Txt(title, 11.5f, TextBrush, true);
+            t.VerticalAlignment = VerticalAlignment.Center;
+
+            DockPanel row = new DockPanel { LastChildFill = true };
+            DockPanel.SetDock(bar, Dock.Right);
+            row.Children.Add(bar);
+            if (aside != null)
+            {
+                aside.VerticalAlignment = VerticalAlignment.Center;
+                DockPanel.SetDock(aside, Dock.Left);
+                row.Children.Add(aside);
+            }
+            row.Children.Add(t);
+            return row;
+        }
+
+        // A label with its field under it: every full-width field on the page uses this.
+        static Control Field(string label, Control box)
+        {
+            StackPanel s = new StackPanel { Spacing = 6 };
+            s.Children.Add(Label(label));
+            s.Children.Add(box);
+            return s;
+        }
+
+        // Two fields side by side. The first one sits on the right, as it is read first.
+        static Control TwoCol(Control right, Control left)
+        {
+            Grid g = new Grid { ColumnDefinitions = new ColumnDefinitions("*,16,*") };
+            Grid.SetColumn(right, 2);
+            Grid.SetColumn(left, 0);
+            g.Children.Add(right);
+            g.Children.Add(left);
+            return g;
+        }
+
+        // One line: the label (or radio) on the right, a short field to its left.
+        static Control Pair(Control right, Control left, double leftWidth)
+        {
+            Grid g = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto") };
+            right.VerticalAlignment = VerticalAlignment.Center;
+            right.HorizontalAlignment = HorizontalAlignment.Right;
+            Grid.SetColumn(right, 2);
+            g.Children.Add(right);
+            if (left != null)
+            {
+                left.VerticalAlignment = VerticalAlignment.Center;
+                if (leftWidth > 0) left.Width = leftWidth;
+                left.Margin = new Thickness(12, 0, 0, 0);
+                Grid.SetColumn(left, 1);
+                g.Children.Add(left);
+            }
+            return g;
+        }
+
+        Button PrimaryButton(string text, int width)
+        {
+            Button b = MakeButton(text);
+            b.MinWidth = width;
+            b.Background = BlueBrush;
+            b.BorderBrush = BlueBrush;
+            b.BorderThickness = new Thickness(0);
+            b.Content = Txt(text, TypeScale.SecondaryButton, OnBlueBrush, true);
+            // The Fluent theme paints the inner presenter grey on hover, which would turn
+            // the one blue action on the page into a grey one the moment the mouse
+            // crosses it. Keep the blue in every state.
+            b.Styles.Add(new Style(x => x.OfType<ContentPresenter>())
+            {
+                Setters =
+                {
+                    new Setter(ContentPresenter.BackgroundProperty, BlueBrush)
+                }
+            });
+            return b;
+        }
+
+        static Control IdChip(string id)
+        {
+            return new Border
+            {
+                Background = FieldBrush,
+                BorderBrush = FieldBorderBrush,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(9, 4, 9, 5),
+                Margin = new Thickness(0, 0, 6, 6),
+                Child = new TextBlock
+                {
+                    Text = id,
+                    FontFamily = MonoFont,
+                    FontSize = 10.5,
+                    Foreground = TextBrush
+                }
+            };
+        }
+
         Control BuildLicensePage()
         {
             StyleChecks();
@@ -125,43 +264,37 @@ namespace Shubbak.Ui
             licEnable.IsCheckedChanged += (s, e) => SyncLicenseRows();
             licRDays.IsCheckedChanged += (s, e) => SyncLicenseRows();
             licRDate.IsCheckedChanged += (s, e) => SyncLicenseRows();
+            licModeSub.IsCheckedChanged += (s, e) => SyncLicenseRows();
+            licModeTrial.IsCheckedChanged += (s, e) => SyncLicenseRows();
 
-            // Step 6 shows the registered numbers in one field; adding happens on its own page.
-            licHwidBox.IsReadOnly = true;
-            licHwidBox.FontFamily = UiFont;
-            licHwidBox.FontSize = 11;
-            licHwidBox.HorizontalAlignment = HorizontalAlignment.Stretch;
+            if ((licDateBox.Text ?? "").Length == 0) licDateBox.Text = DateTime.Today.AddDays(30).ToString("yyyy-MM-dd");
+            licDaysBox.Width = 90; licDateBox.Width = 130; lanPort.Width = 100; lanPass.Width = 280;
+            licEnable.Content = Txt("فعّل حماية النسخة", 12.5f, TextBrush, true);
 
-            Button addBtn = MiniButton("إضافة جهاز", 130);
+            // The three device actions. Reading this machine is the one people reach for,
+            // so it is the blue one; adding a number and exporting the tool are quieter.
+            Button addBtn = MiniButton("إضافة جهاز", 120);
             addBtn.Click += (s, e) => ShowDevCard(true);
-            Button readBtn = MiniButton("بصمة الجهاز ده", 150);
+            Button readBtn = PrimaryButton("بصمة الجهاز ده", 150);
             readBtn.Click += (s, e) =>
             {
                 string id = HwidLinux.Id();
                 if (id.Length == 0) { licHint.Text = "مقدرتش أقرا سيريال القرص أو الماذربورد على الجهاز ده."; return; }
                 AddDevice(id, true);
             };
-            // Hands over the customer-facing tool: it is embedded in this app, so no download.
-            Button saveTool = MiniButton("حفظ أداة البصمة", 160);
+            Button saveTool = MiniButton("حفظ أداة البصمة", 150);
             saveTool.Click += (s, e) => SaveHwidTool();
-            StackPanel devButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
+            StackPanel devButtons = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 8,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                FlowDirection = FlowDirection.RightToLeft
+            };
             devButtons.Children.Add(readBtn); devButtons.Children.Add(addBtn); devButtons.Children.Add(saveTool);
 
-            if ((licDateBox.Text ?? "").Length == 0) licDateBox.Text = DateTime.Today.AddDays(30).ToString("yyyy-MM-dd");
-            licDaysBox.Width = 100; licDateBox.Width = 130; lanPort.Width = 100; lanPass.Width = 280;
-            licDaysBox.HorizontalAlignment = HorizontalAlignment.Right;
-            licDateBox.HorizontalAlignment = HorizontalAlignment.Right;
-            lanPort.HorizontalAlignment = HorizontalAlignment.Right;
-            lanPass.HorizontalAlignment = HorizontalAlignment.Right;
-
-            StackPanel daysRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Right };
-            daysRow.Children.Add(licDaysBox); daysRow.Children.Add(licRDays);
-            StackPanel dateRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Right };
-            dateRow.Children.Add(licDateBox); dateRow.Children.Add(licRDate);
-
-            licModeSub.IsCheckedChanged += (s, e) => SyncLicenseRows();
-            licModeTrial.IsCheckedChanged += (s, e) => SyncLicenseRows();
-            trialDaysBox.Width = 100; trialDaysBox.HorizontalAlignment = HorizontalAlignment.Right;
+            // ---- field settings: same fields, same values, same keys as before ----
+            trialDaysBox.Width = 90;
             trialDaysBox.Text = "14";
             trialDevBox.Text = Copy.DefaultDevName;
             trialPhoneBox.Text = Copy.DefaultPhone;
@@ -175,34 +308,22 @@ namespace Shubbak.Ui
             trialWaBox.FontFamily = UiFont;
             devMsgBox.Text = Copy.DeviceMismatch;
             devMsgBox.AcceptsReturn = true; devMsgBox.TextWrapping = TextWrapping.Wrap; devMsgBox.Height = 66;
-            devMsgBox.HorizontalAlignment = HorizontalAlignment.Stretch;
             trialWaMsgBox.AcceptsReturn = true; trialWaMsgBox.TextWrapping = TextWrapping.Wrap; trialWaMsgBox.Height = 52;
-            trialWaMsgBox.HorizontalAlignment = HorizontalAlignment.Stretch;
             trialWelcomeSecs.Text = Copy.TrialWelcomeSeconds.ToString();
             trialVideoBox.Text = "";
-            trialDevBox.HorizontalAlignment = HorizontalAlignment.Stretch;
-            trialPhoneBox.Width = 300; trialPhoneBox.HorizontalAlignment = HorizontalAlignment.Right;
+            trialPhoneBox.HorizontalAlignment = HorizontalAlignment.Stretch;
             trialPhoneBox.FontFamily = UiFont;
-            trialMsgBox.HorizontalAlignment = HorizontalAlignment.Stretch;
-            trialMsgBox.AcceptsReturn = true; trialMsgBox.Height = 78;
-            trialMsgBox.TextWrapping = TextWrapping.Wrap;
-            trialWelcomeBox.HorizontalAlignment = HorizontalAlignment.Stretch;
-            trialWelcomeBox.AcceptsReturn = true; trialWelcomeBox.Height = 66;
-            trialWelcomeBox.TextWrapping = TextWrapping.Wrap;
-            trialWelcomeSecs.Width = 100; trialWelcomeSecs.HorizontalAlignment = HorizontalAlignment.Right;
-            trialVideoBox.HorizontalAlignment = HorizontalAlignment.Stretch;
+            trialMsgBox.AcceptsReturn = true; trialMsgBox.Height = 78; trialMsgBox.TextWrapping = TextWrapping.Wrap;
+            trialWelcomeBox.AcceptsReturn = true; trialWelcomeBox.Height = 66; trialWelcomeBox.TextWrapping = TextWrapping.Wrap;
+            trialWelcomeSecs.Width = 90;
             trialNote.TextWrapping = TextWrapping.Wrap;
+            trialWelcomeTitleBox.Height = 52; trialEndTitleBox.Height = 52;
+            trialWelcomeBox.Height = 78; trialMsgBox.Height = 78;
             foreach (TextBox tb in new[] { trialWelcomeTitleBox, trialEndTitleBox })
             {
-                tb.HorizontalAlignment = HorizontalAlignment.Stretch;
                 tb.AcceptsReturn = true;
                 tb.TextWrapping = TextWrapping.Wrap;
             }
-            trialWelcomeTitleBox.Height = 52; trialEndTitleBox.Height = 52;
-            trialWelcomeBox.Height = 78; trialMsgBox.Height = 78;
-
-            StackPanel modeRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 18, HorizontalAlignment = HorizontalAlignment.Right };
-            modeRow.Children.Add(licModeTrial); modeRow.Children.Add(licModeSub);
 
             Button previewBtn = MiniButton("معاينة الرسالة", 160);
             previewBtn.Click += (s, e) => PreviewTrialScreen();
@@ -228,70 +349,143 @@ namespace Shubbak.Ui
             Button deniedBtn = MiniButton("معاينة رسالة الجهاز", 190);
             deniedBtn.Click += (s, e) => PreviewTrialDenied();
             deniedPreviewBtn = deniedBtn;
+            StackPanel deniedRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            deniedRow.Children.Add(deniedBtn);
             trialWaLabel = LabelR("رقم واتساب المطوّر (بصيغة دولية: 201508090753)");
             trialWaMsgLabel = LabelR("رسالة واتساب الجاهزة");
 
-            StackPanel body = new StackPanel { Spacing = 8 };
-            body.Children.Add(Txt("وضع الاشتراك", TypeScale.CardTitle, TextBrush, true));
-            body.Children.Add(licEnable);
-            body.Children.Add(modeRow);
-            trialBlock = new StackPanel { Spacing = 8 };
-            StackPanel trialDaysRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Right };
-            trialDaysRow.Children.Add(trialDaysBox); trialDaysRow.Children.Add(trialDaysLabel);
-            trialBlock.Children.Add(trialDaysRow);
-            StackPanel deniedRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-            deniedRow.Children.Add(deniedBtn);
-            trialBlock.Children.Add(trialWelcomeTitleLabel);
-            trialBlock.Children.Add(trialWelcomeTitleBox);
-            trialBlock.Children.Add(trialWelcomeLabel);
-            trialBlock.Children.Add(trialWelcomeBox);
-            StackPanel welcomeModeRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 18, HorizontalAlignment = HorizontalAlignment.Right };
-            welcomeModeRow.Children.Add(trialWelcomeAlways); welcomeModeRow.Children.Add(trialWelcomeOnce);
-            trialBlock.Children.Add(LabelR("شاشة الترحيب"));
-            trialBlock.Children.Add(welcomeModeRow);
-            StackPanel welcomeSecsRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Right };
-            welcomeSecsRow.Children.Add(trialWelcomeSecs); welcomeSecsRow.Children.Add(trialWelcomeSecsLabel);
-            trialBlock.Children.Add(welcomeSecsRow);
-            trialBlock.Children.Add(trialVideoLabel);
-            trialBlock.Children.Add(trialVideoBox);
-            trialBlock.Children.Add(trialEndTitleLabel);
-            trialBlock.Children.Add(trialEndTitleBox);
-            trialBlock.Children.Add(trialMsgLabel);
-            trialBlock.Children.Add(trialMsgBox);
-            trialBlock.Children.Add(trialWaLabel);
-            trialBlock.Children.Add(trialWaBox);
-            trialBlock.Children.Add(trialWaMsgLabel);
-            trialBlock.Children.Add(trialWaMsgBox);
-            trialBlock.Children.Add(previewRow);
-            trialBlock.Children.Add(welcomePreviewRow);
+            // ---------- section 1: the switch ----------
+            StackPanel secSwitch = new StackPanel { Spacing = 12 };
+            secSwitch.Children.Add(SectionHead("وضع الاشتراك"));
+            secSwitch.Children.Add(licEnable);
+            StackPanel modeRow = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 22,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                FlowDirection = FlowDirection.RightToLeft
+            };
+            modeRow.Children.Add(licModeSub); modeRow.Children.Add(licModeTrial);
+            secSwitch.Children.Add(modeRow);
+
+            // ---------- section 2: the developer's details (used by both modes) ----------
+            devSection = new StackPanel { Spacing = 12 };
+            devSection.Children.Add(Divider());
+            devSection.Children.Add(SectionHead("بيانات المطوّر"));
+            StackPanel devNameField = new StackPanel { Spacing = 6 };
+            devNameField.Children.Add(Label("اسم المطوّر"));
+            devNameField.Children.Add(trialDevBox);
+            StackPanel devPhoneField = new StackPanel { Spacing = 6 };
+            devPhoneField.Children.Add(Label("رقم المطوّر"));
+            devPhoneField.Children.Add(trialPhoneBox);
+            devSection.Children.Add(TwoCol(devNameField, devPhoneField));
+            devSection.Children.Add(Field("نص رسالة «الجهاز مش مطابق»", devMsgBox));
+            devSection.Children.Add(deniedRow);
+
+            // ---------- section 3a: subscription (machine-bound) ----------
+            subBlock = new StackPanel { Spacing = 12 };
+            StackPanel secExp = new StackPanel { Spacing = 10 };
+            secExp.Children.Add(Divider());
+            secExp.Children.Add(SectionHead("مدة الاشتراك"));
+            secExp.Children.Add(Pair(licRDays, licDaysBox, 90));
+            secExp.Children.Add(Pair(licRDate, licDateBox, 130));
+            secExp.Children.Add(licRNone);
+            subBlock.Children.Add(secExp);
+
+            StackPanel secDevices = new StackPanel { Spacing = 10 };
+            devCountText = Txt("0 من " + MaxDevices, TypeScale.Pill, Br(Palette.PillText), true);
+            Control devPill = new Border
+            {
+                Background = Br(Palette.PillFill),
+                BorderBrush = Br(Palette.PillBorder),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(9),
+                Padding = new Thickness(9, 2, 9, 3),
+                Child = devCountText
+            };
+            secDevices.Children.Add(Divider());
+            secDevices.Children.Add(SectionHead("أجهزة العميل المسجّلة (Hardware ID)", devPill));
+            devChipsEmpty = Txt("لسه مفيش أجهزة مسجّلة — دوس «بصمة الجهاز ده» لو بتبني على جهازك، أو «إضافة جهاز» لو عندك رقم جاهز.", 9.5f, HintBrush);
+            devChipsEmpty.TextWrapping = TextWrapping.Wrap;
+            devChips = new WrapPanel { FlowDirection = FlowDirection.RightToLeft };
+            StackPanel chipsInner = new StackPanel { Spacing = 6 };
+            chipsInner.Children.Add(devChipsEmpty);
+            chipsInner.Children.Add(devChips);
+            Border chipsFrame = new Border
+            {
+                Background = FieldBrush,
+                BorderBrush = FieldBorderBrush,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(10, 10, 10, 4)
+            };
+            chipsFrame.Child = chipsInner;
+            secDevices.Children.Add(chipsFrame);
+            secDevices.Children.Add(devButtons);
+            secDevices.Children.Add(licBind);
+            secDevices.Children.Add(licHint);
+            secDevices.Children.Add(NoteBar("أوفلاين بالكامل: بيتحقق من التاريخ ومن بصمة الجهاز، ومفيش أي اتصال بسيرفر."));
+            subBlock.Children.Add(secDevices);
+
+            StackPanel secAfter = new StackPanel { Spacing = 10 };
+            secAfter.Children.Add(Divider());
+            secAfter.Children.Add(SectionHead("بعد انتهاء الاشتراك"));
+            secAfter.Children.Add(LabelR("اللي يفتح لما المدة تخلص"));
+            secAfter.Children.Add(licAfter);
+            secAfter.Children.Add(licAfterUrl);
+            secAfter.Children.Add(licAfterHtml);
+            secAfter.Children.Add(licAfterMsg);
+            subBlock.Children.Add(secAfter);
+
+            // ---------- section 3b: trial ----------
+            trialBlock = new StackPanel { Spacing = 12 };
+            StackPanel secTrialDays = new StackPanel { Spacing = 10 };
+            secTrialDays.Children.Add(Divider());
+            secTrialDays.Children.Add(SectionHead("مدة التجربة"));
+            secTrialDays.Children.Add(Pair(trialDaysLabel, trialDaysBox, 90));
+            trialBlock.Children.Add(secTrialDays);
+
+            StackPanel secWelcome = new StackPanel { Spacing = 10 };
+            secWelcome.Children.Add(Divider());
+            secWelcome.Children.Add(SectionHead("شاشة الترحيب"));
+            secWelcome.Children.Add(trialWelcomeTitleLabel);
+            secWelcome.Children.Add(trialWelcomeTitleBox);
+            secWelcome.Children.Add(trialWelcomeLabel);
+            secWelcome.Children.Add(trialWelcomeBox);
+            StackPanel welcomeModeRow = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 22,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                FlowDirection = FlowDirection.RightToLeft
+            };
+            welcomeModeRow.Children.Add(trialWelcomeOnce); welcomeModeRow.Children.Add(trialWelcomeAlways);
+            secWelcome.Children.Add(LabelR("إمتى تظهر"));
+            secWelcome.Children.Add(welcomeModeRow);
+            secWelcome.Children.Add(Pair(trialWelcomeSecsLabel, trialWelcomeSecs, 90));
+            secWelcome.Children.Add(trialVideoLabel);
+            secWelcome.Children.Add(trialVideoBox);
+            secWelcome.Children.Add(welcomePreviewRow);
+            trialBlock.Children.Add(secWelcome);
+
+            StackPanel secEnd = new StackPanel { Spacing = 10 };
+            secEnd.Children.Add(Divider());
+            secEnd.Children.Add(SectionHead("رسالة انتهاء التجربة"));
+            secEnd.Children.Add(trialEndTitleLabel);
+            secEnd.Children.Add(trialEndTitleBox);
+            secEnd.Children.Add(trialMsgLabel);
+            secEnd.Children.Add(trialMsgBox);
+            secEnd.Children.Add(previewRow);
+            secEnd.Children.Add(trialWaLabel);
+            secEnd.Children.Add(trialWaBox);
+            secEnd.Children.Add(trialWaMsgLabel);
+            secEnd.Children.Add(trialWaMsgBox);
+            trialBlock.Children.Add(secEnd);
             trialBlock.Children.Add(trialNote);
-            body.Children.Add(LabelR("اسم المطوّر"));
-            body.Children.Add(trialDevBox);
-            body.Children.Add(LabelR("رقم المطوّر"));
-            body.Children.Add(trialPhoneBox);
-            body.Children.Add(devMsgLabel);
-            body.Children.Add(devMsgBox);
-            body.Children.Add(deniedRow);
-            body.Children.Add(trialBlock);
-            subBlock = new StackPanel { Spacing = 8 };
-            subBlock.Children.Add(daysRow);
-            subBlock.Children.Add(dateRow);
-            subBlock.Children.Add(licRNone);
-            licDevLabelRef = LabelR("أجهزة العميل المسجّلة (Hardware ID) — 0 من 10");
-            subBlock.Children.Add(licDevLabelRef);
-            subBlock.Children.Add(licHwidBox);
-            subBlock.Children.Add(devButtons);
-            subBlock.Children.Add(licBind);
-            subBlock.Children.Add(licHint);
-            subBlock.Children.Add(Txt("أوفلاين بالكامل: بيتحقق من التاريخ ومن بصمة الجهاز، ومفيش أي اتصال بسيرفر.", 9, HintBrush));
-            subBlock.Children.Add(LabelR("بعد انتهاء الاشتراك يفتح"));
-            subBlock.Children.Add(licAfter);
-            subBlock.Children.Add(licAfterUrl);
-            subBlock.Children.Add(licAfterHtml);
-            subBlock.Children.Add(licAfterMsg);
-            body.Children.Add(subBlock);
+
+            // ---------- section 4: backups ----------
             bkFolderBox.HorizontalAlignment = HorizontalAlignment.Stretch;
-            bkTimeBox.Width = 110; bkTimeBox.HorizontalAlignment = HorizontalAlignment.Right;
+            bkTimeBox.Width = 110;
             Button bkBrowse = MiniButton("تصفح", 92);
             bkBrowse.Click += async (s2, e2) =>
             {
@@ -304,19 +498,31 @@ namespace Shubbak.Ui
                 catch { }
             };
             StackPanel bkFolderRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Stretch };
-            bkFolderRow.Children.Add(bkFolderBox); bkFolderRow.Children.Add(bkBrowse);
-            StackPanel bkTimeRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Right };
-            bkTimeRow.Children.Add(bkTimeBox); bkTimeRow.Children.Add(LabelR("ساعة النسخة اليومية (HH:mm)"));
-            bkKeepBox.Text = "5"; bkKeepBox.Width = 100; bkKeepBox.HorizontalAlignment = HorizontalAlignment.Right;
-            StackPanel bkKeepRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Right };
-            bkKeepRow.Children.Add(bkKeepBox); bkKeepRow.Children.Add(LabelR("عدد النسخ المحفوظة (1 = نسخة واحدة بتتبدل كل يوم)"));
-            bkBlock = new StackPanel { Spacing = 8 };
+            bkFolderRow.Children.Add(bkBrowse); bkFolderRow.Children.Add(bkFolderBox);
+            bkKeepBox.Text = "5"; bkKeepBox.Width = 90;
+
+            bkBlock = new StackPanel { Spacing = 10 };
+            bkBlock.Children.Add(Divider());
+            bkBlock.Children.Add(SectionHead("النسخ الاحتياطي"));
             bkBlock.Children.Add(LabelR("مجلد النسخ الاحتياطي الافتراضي (سيبه فاضي = البرنامج يسأل العميل أول فتح)"));
             bkBlock.Children.Add(bkFolderRow);
-            bkBlock.Children.Add(bkTimeRow);
-            bkBlock.Children.Add(bkKeepRow);
+            bkBlock.Children.Add(Pair(LabelR("ساعة النسخة اليومية (HH:mm)"), bkTimeBox, 110));
+            bkBlock.Children.Add(Pair(LabelR("عدد النسخ المحفوظة (1 = نسخة واحدة بتتبدل كل يوم)"), bkKeepBox, 90));
+
+            // ---------- the card ----------
+            StackPanel body = new StackPanel { Spacing = 18 };
+            body.Children.Add(secSwitch);
+            body.Children.Add(devSection);
+            body.Children.Add(subBlock);
+            body.Children.Add(trialBlock);
             body.Children.Add(bkBlock);
+
+            licOffNote = NoteBar("الحماية مقفولة: البرنامج الناتج هيفتح عند أي عميل من غير مدة ومن غير بصمة جهاز. علّم الخانة اللي فوق عشان تظبط الاشتراك أو النسخة التجريبية.");
+            licOffNote.Margin = new Thickness(0, 4, 0, 0);
+            body.Children.Add(licOffNote);
+
             Border card = Card();
+            card.Padding = new Thickness(20);
             card.Child = body;
             licCardBody = card;
 
@@ -339,7 +545,8 @@ namespace Shubbak.Ui
                 devBox.Foreground = t.Length == 0 || Fingerprint.Valid(t) ? TextBrush : RedBrush;
             };
 
-            Button devAdd = MiniButton("إضافة الجهاز", 130);
+            // This page exists to add the number in the field, so that is the blue one.
+            Button devAdd = PrimaryButton("إضافة الجهاز", 140);
             devAdd.Click += (s, e) => AddDevice(devBox.Text, true);
             Button devRead = MiniButton("بصمة الجهاز ده", 150);
             devRead.Click += (s, e) =>
@@ -351,6 +558,7 @@ namespace Shubbak.Ui
             Button back = MiniButton("رجوع للاشتراك", 130);
             back.Click += (s, e) => ShowDevCard(false);
             Button del = MiniButton("حذف المحدد", 120);
+            devDelBtn = del;
             del.Click += (s, e) =>
             {
                 int i = licDevList.SelectedIndex;
@@ -359,28 +567,76 @@ namespace Shubbak.Ui
                 UpdateDeviceLabel();
             };
 
-            licDevList.Height = 96;
+            StackPanel addButtons = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 8,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                FlowDirection = FlowDirection.RightToLeft
+            };
+            addButtons.Children.Add(devAdd); addButtons.Children.Add(devRead); addButtons.Children.Add(back);
+
+            licDevList.Height = 108;
             licDevList.HorizontalAlignment = HorizontalAlignment.Stretch;
             licDevList.Background = FieldBrush;
             licDevList.BorderBrush = FieldBorderBrush;
             licDevList.BorderThickness = new Thickness(1);
-            licDevList.FontFamily = UiFont;
+            licDevList.CornerRadius = new CornerRadius(8);
+            licDevList.FontFamily = MonoFont;
             licDevList.FontSize = 12;
 
-            StackPanel buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
-            buttons.Children.Add(devRead); buttons.Children.Add(devAdd); buttons.Children.Add(back);
+            devListEmpty = Txt("مفيش أرقام مسجّلة لسه — أول رقم تضيفه هيظهر هنا، وتقدر تشيله بـ«حذف المحدد».", 9.5f, HintBrush);
+            devListEmpty.TextWrapping = TextWrapping.Wrap;
+            Border emptyFrame = new Border
+            {
+                Background = FieldBrush,
+                BorderBrush = FieldBorderBrush,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(12, 12, 12, 12),
+                MinHeight = 48
+            };
+            emptyFrame.Child = devListEmpty;
+            devListEmptyFrame = emptyFrame;
 
-            StackPanel body = new StackPanel { Spacing = 8 };
-            body.Children.Add(Txt("إضافة جهاز للاشتراك", TypeScale.CardTitle, TextBrush, true));
-            body.Children.Add(devTitle);
-            body.Children.Add(devBox);
-            body.Children.Add(buttons);
-            body.Children.Add(licDevList);
+            StackPanel listBlock = new StackPanel { Spacing = 10 };
+            listBlock.Children.Add(Divider());
+            devPosText = Txt("0 من " + MaxDevices, TypeScale.Pill, Br(Palette.PillText), true);
+            Control listPill = new Border
+            {
+                Background = Br(Palette.PillFill),
+                BorderBrush = Br(Palette.PillBorder),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(9),
+                Padding = new Thickness(9, 2, 9, 3),
+                Child = devPosText
+            };
+            listBlock.Children.Add(SectionHead("الأرقام المسجّلة", listPill));
+            listBlock.Children.Add(emptyFrame);
+            listBlock.Children.Add(licDevList);
             StackPanel delRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
             delRow.Children.Add(del);
-            body.Children.Add(delRow);
-            body.Children.Add(devHint);
+            listBlock.Children.Add(delRow);
+            listBlock.Children.Add(devHint);
+
+            // The slot the new number takes, as a quiet caption under the section title.
+            devTitle.FontSize = 9.5f;
+            devTitle.FontWeight = FontWeight.Normal;
+            devTitle.Foreground = HintBrush;
+
+            StackPanel body = new StackPanel { Spacing = 14 };
+            body.Children.Add(SectionHead("إضافة جهاز للاشتراك"));
+            body.Children.Add(devTitle);
+            StackPanel numberField = new StackPanel { Spacing = 6 };
+            numberField.Children.Add(Label("رقم الجهاز (Hardware ID)"));
+            numberField.Children.Add(devBox);
+            numberField.Children.Add(Txt("16 رمز بالشكل ABCD-1234-EFGH-5678، وآخر رمز Checksum بيلقط أي غلطة في النسخ.", 9.5f, HintBrush));
+            body.Children.Add(numberField);
+            body.Children.Add(addButtons);
+            body.Children.Add(listBlock);
+
             Border card = Card();
+            card.Padding = new Thickness(20);
             card.Child = body;
             return card;
         }
@@ -441,14 +697,20 @@ namespace Shubbak.Ui
         void UpdateDeviceLabel()
         {
             int n = licDevList.Items.Count;
-            if (licDevLabelRef != null) licDevLabelRef.Text = "أجهزة العميل المسجّلة (Hardware ID) — " + n + " من " + MaxDevices;
-            StringBuilder all = new StringBuilder();
-            foreach (object o in licDevList.Items) { if (all.Length > 0) all.Append(", "); all.Append(o); }
-            licHwidBox.Text = all.ToString();
+            if (devCountText != null) devCountText.Text = n + " من " + MaxDevices;
+            if (devChips != null)
+            {
+                devChips.Children.Clear();
+                foreach (object o in licDevList.Items) devChips.Children.Add(IdChip(o as string));
+            }
+            if (devChipsEmpty != null) devChipsEmpty.IsVisible = n == 0;
+            if (devPosText != null) devPosText.Text = n + " من " + MaxDevices;
+            if (devListEmptyFrame != null) devListEmptyFrame.IsVisible = n == 0;
+            if (licDevList != null) licDevList.IsVisible = n > 0;
+            if (devDelBtn != null) devDelBtn.IsEnabled = n > 0;
             devTitle.Text = "الجهاز رقم " + Math.Min(n + 1, MaxDevices) + " من " + MaxDevices;
         }
 
-        TextBlock licDevLabelRef;
 
         // Adds one machine to the licence. complain=true shows the reason when the ID is bad.
         void AddDevice(string raw, bool complain)
@@ -489,10 +751,12 @@ namespace Shubbak.Ui
             if (trialBlock != null) trialBlock.IsVisible = on && trial;
             if (bkBlock != null) bkBlock.IsVisible = on;
             if (subBlock != null) subBlock.IsVisible = on && !trial;
+            if (devSection != null) devSection.IsVisible = on;
+            if (licOffNote != null) licOffNote.IsVisible = !on;
             licRDays.IsEnabled = licRDate.IsEnabled = licRNone.IsEnabled = on;
             licDaysBox.IsVisible = on && licRDays.IsChecked == true;
             licDateBox.IsVisible = on && licRDate.IsChecked == true;
-            licHwidBox.IsEnabled = licBind.IsEnabled = on;
+            licBind.IsEnabled = on;
             licAfter.IsEnabled = on;
             licAfterUrl.IsVisible = on && licAfter.SelectedIndex == 0;
             licAfterHtml.IsVisible = on && licAfter.SelectedIndex == 1;
