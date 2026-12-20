@@ -10,6 +10,7 @@
 using System;
 using System.Drawing;
 using System.Windows.Forms;
+using Shubbak.Design;
 using Shubbak.Hwid;
 
 internal static class HwidToolProgram
@@ -51,7 +52,7 @@ internal sealed class HwidForm : Form
         bool ok = this.id.Length > 0;
 
         Text = "بصمة الجهاز — شبّاك";
-        ClientSize = new Size(470, 320);
+        ClientSize = new Size(470, 300);
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
@@ -64,7 +65,7 @@ internal sealed class HwidForm : Form
         title.Font = new Font("Segoe UI", 16f, FontStyle.Bold);
         title.ForeColor = Blue;
         title.AutoSize = true;
-        title.Location = new Point(24, 20);
+        title.Location = new Point(24, 22);
         Controls.Add(title);
 
         Label sub = new Label();
@@ -72,7 +73,7 @@ internal sealed class HwidForm : Form
         sub.Font = new Font("Segoe UI", 9.5f);
         sub.ForeColor = Muted;
         sub.AutoSize = false;
-        sub.SetBounds(24, 56, 422, 22);
+        sub.SetBounds(24, 58, 422, 22);
         Controls.Add(sub);
 
         idBox = new TextBox();
@@ -83,7 +84,7 @@ internal sealed class HwidForm : Form
         idBox.ForeColor = ok ? TextC : Muted;
         idBox.BorderStyle = BorderStyle.FixedSingle;
         idBox.Text = ok ? this.id : "— — — —";
-        idBox.SetBounds(24, 92, 422, 50);
+        idBox.SetBounds(24, 96, 422, 54);
         idBox.Click += delegate { idBox.SelectAll(); };
         idBox.Enter += delegate { idBox.SelectAll(); };
         Controls.Add(idBox);
@@ -92,7 +93,7 @@ internal sealed class HwidForm : Form
         state.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
         state.ForeColor = ok ? Green : Red;
         state.AutoSize = false;
-        state.SetBounds(24, 148, 422, 46);
+        state.SetBounds(24, 164, 422, 42);
         state.Text = ok
             ? "دوس «نسخ الرقم» وابعته للمطوّر على واتساب أو إيميل."
             : "مقدرتش أقرا سيريال القرص ولا الماذربورد.\nشغّل الأداة على الجهاز نفسه (مش جوه جهاز وهمي).";
@@ -107,7 +108,7 @@ internal sealed class HwidForm : Form
         copyBtn.ForeColor = Color.White;
         copyBtn.Font = new Font("Segoe UI", 10f, FontStyle.Bold);
         copyBtn.Cursor = Cursors.Hand;
-        copyBtn.SetBounds(306, 206, 140, 40);
+        copyBtn.SetBounds(306, 214, 140, 40);
         copyBtn.Enabled = ok;
         copyBtn.Click += delegate { CopyId(); };
         Controls.Add(copyBtn);
@@ -121,28 +122,34 @@ internal sealed class HwidForm : Form
         close.ForeColor = Blue;
         close.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
         close.Cursor = Cursors.Hand;
-        close.SetBounds(24, 206, 110, 40);
+        close.SetBounds(24, 214, 110, 40);
         close.Click += delegate { Close(); };
         Controls.Add(close);
 
-        Label send = new Label();
-        send.Text = "ابعت الرقم ده للمطوّر (سامي) على واتساب أو إيميل.";
-        send.Font = new Font("Segoe UI", 9f);
-        send.ForeColor = Muted;
-        send.AutoSize = false;
-        send.SetBounds(24, 258, 422, 20);
-        Controls.Add(send);
-
-        Label partsLabel = new Label();
-        partsLabel.Font = new Font("Consolas", 8.25f);
-        partsLabel.ForeColor = Muted;
-        partsLabel.AutoSize = false;
-        partsLabel.SetBounds(24, 278, 422, 18);
         if (parts != null && parts.Length >= 2)
+        {
+            Label partsLabel = new Label();
+            partsLabel.Font = new Font("Consolas", 8.25f);
+            partsLabel.ForeColor = Muted;
+            partsLabel.AutoSize = false;
+            partsLabel.SetBounds(24, 252, 422, 16);
             partsLabel.Text = "Board: " + (parts[0].Length > 0 ? parts[0] : "-") + "    Disk: " + (parts[1].Length > 0 ? parts[1] : "-");
-        else
-            partsLabel.Text = "أوفلاين بالكامل — الأداة مش بتتصل بأي سيرفر.";
-        Controls.Add(partsLabel);
+            Controls.Add(partsLabel);
+        }
+
+        Panel rule = new Panel();
+        rule.BackColor = Color.FromArgb(30, 58, 92);
+        rule.SetBounds(24, 266, 422, 1);
+        Controls.Add(rule);
+
+        Label footer = new Label();
+        footer.Text = Copy.DefaultCredit + "  •  " + Copy.DefaultPhone;
+        footer.Font = new Font("Segoe UI", 8.25f);
+        footer.ForeColor = Muted;
+        footer.AutoSize = false;
+        footer.TextAlign = ContentAlignment.MiddleCenter;
+        footer.SetBounds(24, 270, 422, 18);
+        Controls.Add(footer);
     }
 
     private void CopyId()
