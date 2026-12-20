@@ -243,6 +243,7 @@ namespace Shubbak.Ui
                 string scanSqlRel = scan != null ? (scan.SqlRel ?? "") : "";
                 byte[] ico = icoBytes;
                 string p2 = path;
+                string extraCfg = BuildExtraCfg();
 
                 await Task.Run(() =>
                 {
@@ -259,6 +260,9 @@ namespace Shubbak.Ui
                         BundleSpec spec = new BundleSpec();
                         spec.Kind = kindName;
                         spec.WwwDir = p2;
+                        // Licence + server mode, exactly the keys the Windows builder writes.
+                        spec.ExtraCfg = extraCfg;
+                        spec.ExpiredHtmlPath = pendingExpiredHtml;
                         spec.DbName = dbName.Length > 0 ? dbName : (scanDbName.Length > 0 ? scanDbName : "app");
                         spec.DbUser = dbUser.Length > 0 ? dbUser : (scanDbUser.Length > 0 ? scanDbUser : "root");
                         spec.DbPass = dbPass.Length > 0 ? dbPass : scanDbPass;

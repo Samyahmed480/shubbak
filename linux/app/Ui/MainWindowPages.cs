@@ -10,12 +10,13 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Shubbak.Design;
+using Shubbak.Hwid;
 
 namespace Shubbak.Ui
 {
     public partial class MainWindow
     {
-        static readonly int[] StepOrder = { 1, 2, 3, 4, 5, 8 };
+        static readonly int[] StepOrder = { 1, 2, 3, 4, 5, 6, 7, 8 };
 
         // ---------- step 1: kind ----------
 
@@ -283,6 +284,8 @@ namespace Shubbak.Ui
             summaryCredit = SummaryLine();
             summaryPhone = SummaryLine();
             summaryName = SummaryLine();
+            summaryLic = SummaryLine();
+            summarySrv = SummaryLine();
             summaryEngine = SummaryLine();
 
             StackPanel body = new StackPanel { Spacing = 8 };
@@ -294,6 +297,8 @@ namespace Shubbak.Ui
             body.Children.Add(summaryCredit);
             body.Children.Add(summaryPhone);
             body.Children.Add(summaryName);
+            body.Children.Add(summaryLic);
+            body.Children.Add(summarySrv);
             body.Children.Add(new Border { Height = 1, Background = CardBorderBrush, Margin = new Thickness(0, 6, 0, 6) });
             body.Children.Add(Label("اسم البرنامج (بيتكتب في اسم الملف الناتج)"));
             nameBox.Width = 320;
@@ -346,6 +351,14 @@ namespace Shubbak.Ui
             summaryPhone.Text = "التليفون: " + (phoneBox.Text ?? "").Trim();
             string nm = (nameBox.Text ?? "").Trim();
             summaryName.Text = "اسم البرنامج: " + (nm.Length > 0 ? nm : SuggestedName());
+            if (licEnable.IsChecked == true)
+            {
+                string hwid = Fingerprint.Normalize(licHwidBox.Text);
+                string dur = licRDays.IsChecked == true ? Num(licDaysBox.Text, 30) + " يوم" : licRDate.IsChecked == true ? "لحد " + (licDateBox.Text ?? "").Trim() : "من غير مدة";
+                summaryLic.Text = "الاشتراك: " + dur + (hwid.Length > 0 ? " • مربوط بجهاز " + Fingerprint.Format(hwid) : " • مش مربوط بجهاز");
+            }
+            else summaryLic.Text = "الاشتراك: مقفول";
+            summarySrv.Text = "وضع السيرفر: " + (lanCheck.IsChecked == true ? "شغال - بورت " + Num(lanPort.Text, 8080) + (lanAuto.IsChecked == true ? " (تلقائي)" : "") : "مقفول");
         }
 
         // ---------- wizard ----------
@@ -401,6 +414,11 @@ namespace Shubbak.Ui
                 if (kind != Kind.Link && !Directory.Exists((folderBox.Text ?? "").Trim())) { wizHint.Text = "اختار مجلد الموقع الأول."; return; }
             }
             if (step == 5 && (creditBox.Text ?? "").Trim().Length == 0) { wizHint.Text = "اكتب الاسم اللي يظهر في شاشة البداية."; return; }
+            if (step == 6)
+            {
+                string problem = ValidateLicenseStep();
+                if (problem.Length > 0) { wizHint.Text = problem; return; }
+            }
             ShowStep(StepOrder[Math.Min(StepOrder.Length - 1, pos + 1)]);
         }
 

@@ -63,7 +63,7 @@ namespace Shubbak.Ui
         Control[] pages;
         Control siteLinkCard, siteFolderCard, dbPanel;
         Control splashImageRow, splashSiteRow;
-        TextBlock summaryKind, summarySource, summaryCredit, summaryPhone, summaryName, summaryEngine, summaryIcon;
+        TextBlock summaryKind, summarySource, summaryCredit, summaryPhone, summaryName, summaryEngine, summaryIcon, summaryLic, summarySrv;
 
         public MainWindow() : this(1, 0) { }
 
@@ -237,9 +237,6 @@ namespace Shubbak.Ui
                 navItems[i] = new NavItem(Steps.All[i], Steps.Numbers[i]);
                 nav.Children.Add(navItems[i]);
             }
-            // The subscription and server-mode steps are Windows-only features.
-            navItems[5].IsStepEnabled = false;
-            navItems[6].IsStepEnabled = false;
 
             TextBlock about = Txt(Copy.About, TypeScale.FieldLabel, MutedBrush);
             about.TextAlignment = TextAlignment.Center;
@@ -387,6 +384,8 @@ namespace Shubbak.Ui
             pages[3] = Page(3, BuildEnginePage());
             pages[4] = Page(4, BuildLogoPage());
             pages[5] = Page(5, BuildSplashPage());
+            pages[6] = Page(6, BuildLicensePage());
+            pages[7] = Page(7, BuildServerPage());
             pages[8] = Page(8, BuildBuildPage());
             for (int i = 1; i < pages.Length; i++)
             {
