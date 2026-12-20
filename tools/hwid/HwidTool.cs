@@ -51,7 +51,7 @@ internal sealed class HwidForm : Form
         bool ok = this.id.Length > 0;
 
         Text = "بصمة الجهاز — شبّاك";
-        ClientSize = new Size(470, 300);
+        ClientSize = new Size(470, 320);
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
@@ -92,10 +92,10 @@ internal sealed class HwidForm : Form
         state.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
         state.ForeColor = ok ? Green : Red;
         state.AutoSize = false;
-        state.SetBounds(24, 148, 422, 38);
+        state.SetBounds(24, 148, 422, 46);
         state.Text = ok
             ? "دوس «نسخ الرقم» وابعته للمطوّر على واتساب أو إيميل."
-            : "مقدرتش أقرا سيريال القرص ولا الماذربورد على الجهاز ده. شغّل الأداة على الجهاز نفسه (مش جوه جهاز وهمي)، ولو لسه بتحصل ابعت الصورة دي للمطوّر.";
+            : "مقدرتش أقرا سيريال القرص ولا الماذربورد.\nشغّل الأداة على الجهاز نفسه (مش جوه جهاز وهمي).";
         Controls.Add(state);
 
         copyBtn = new Button();
@@ -107,7 +107,7 @@ internal sealed class HwidForm : Form
         copyBtn.ForeColor = Color.White;
         copyBtn.Font = new Font("Segoe UI", 10f, FontStyle.Bold);
         copyBtn.Cursor = Cursors.Hand;
-        copyBtn.SetBounds(306, 196, 140, 40);
+        copyBtn.SetBounds(306, 206, 140, 40);
         copyBtn.Enabled = ok;
         copyBtn.Click += delegate { CopyId(); };
         Controls.Add(copyBtn);
@@ -121,7 +121,7 @@ internal sealed class HwidForm : Form
         close.ForeColor = Blue;
         close.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
         close.Cursor = Cursors.Hand;
-        close.SetBounds(24, 196, 110, 40);
+        close.SetBounds(24, 206, 110, 40);
         close.Click += delegate { Close(); };
         Controls.Add(close);
 
@@ -130,14 +130,14 @@ internal sealed class HwidForm : Form
         send.Font = new Font("Segoe UI", 9f);
         send.ForeColor = Muted;
         send.AutoSize = false;
-        send.SetBounds(24, 244, 422, 20);
+        send.SetBounds(24, 258, 422, 20);
         Controls.Add(send);
 
         Label partsLabel = new Label();
         partsLabel.Font = new Font("Consolas", 8.25f);
         partsLabel.ForeColor = Muted;
         partsLabel.AutoSize = false;
-        partsLabel.SetBounds(24, 264, 422, 18);
+        partsLabel.SetBounds(24, 278, 422, 18);
         if (parts != null && parts.Length >= 2)
             partsLabel.Text = "Board: " + (parts[0].Length > 0 ? parts[0] : "-") + "    Disk: " + (parts[1].Length > 0 ? parts[1] : "-");
         else
