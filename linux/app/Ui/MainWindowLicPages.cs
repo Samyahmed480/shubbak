@@ -23,7 +23,10 @@ namespace Shubbak.Ui
         readonly TextBox licDaysBox = MakeBox("30");
         readonly TextBox licDateBox = MakeBox("2026-12-31");
         readonly TextBox licHwidBox = MakeBox("ABCD-1234-EFGH-5678");
-        readonly CheckBox licBind = new CheckBox { Content = "ربط تلقائي أول تشغيل (لو خانة Hardware ID فاضية)", FontSize = 11 };
+        readonly ListBox licDevList = new ListBox();
+        readonly TextBlock licDevLabel = Txt("أجهزة العميل المسجّلة (Hardware ID) — 0 من 10", 10, MutedBrush, true);
+        readonly CheckBox licBind = new CheckBox { Content = "ربط تلقائي بأول جهاز يفتح النسخة (لو القايمة فاضية)", FontSize = 11 };
+        const int MaxDevices = 10;
         readonly ComboBox licAfter = new ComboBox { FontSize = 11, HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 260 };
         readonly TextBox licAfterUrl = MakeBox("https://yoursite.com/renew");
         readonly TextBox licAfterMsg = MakeBox("انتهى الاشتراك. تواصل مع المطوّر للتجديد.");
@@ -74,16 +77,36 @@ namespace Shubbak.Ui
                 licHwidBox.Foreground = t.Length == 0 || Fingerprint.Valid(t) ? TextBrush : RedBrush;
             };
 
+            licDevList.Height = 92;
+            licDevList.HorizontalAlignment = HorizontalAlignment.Stretch;
+            licDevList.Background = FieldBrush;
+            licDevList.BorderBrush = FieldBorderBrush;
+            licDevList.BorderThickness = new Thickness(1);
+            licDevList.FontFamily = UiFont;
+            licDevList.FontSize = 12;
+
+            Button addBtn = MakeButton("إضافة");
+            addBtn.MinWidth = 90;
+            Button delBtn = MakeButton("حذف المحدد");
+            delBtn.MinWidth = 120;
             Button readBtn = MakeButton("بصمة الجهاز ده");
-            readBtn.HorizontalAlignment = HorizontalAlignment.Right;
             readBtn.MinWidth = 150;
+            addBtn.Click += (s, e) => AddDevice(licHwidBox.Text, true);
+            delBtn.Click += (s, e) =>
+            {
+                int i = licDevList.SelectedIndex;
+                if (i < 0) { licHint.Text = "اختار رقم من القايمة الأول."; return; }
+                licDevList.Items.RemoveAt(i);
+                UpdateDeviceLabel();
+            };
             readBtn.Click += (s, e) =>
             {
                 string id = HwidLinux.Id();
                 if (id.Length == 0) { licHint.Text = "مقدرتش أقرا سيريال القرص أو الماذربورد على الجهاز ده."; return; }
-                licHwidBox.Text = id;
-                licHint.Text = "";
+                AddDevice(id, true);
             };
+            StackPanel devButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
+            devButtons.Children.Add(readBtn); devButtons.Children.Add(addBtn); devButtons.Children.Add(delBtn);
             if ((licDateBox.Text ?? "").Length == 0) licDateBox.Text = DateTime.Today.AddDays(30).ToString("yyyy-MM-dd");
             licDaysBox.Width = 100; licDateBox.Width = 130; lanPort.Width = 100; lanPass.Width = 280;
             licDaysBox.HorizontalAlignment = HorizontalAlignment.Right;
@@ -102,9 +125,10 @@ namespace Shubbak.Ui
             body.Children.Add(daysRow);
             body.Children.Add(dateRow);
             body.Children.Add(licRNone);
-            body.Children.Add(LabelR("Hardware ID للعميل (من Shubbak-HWID.exe أو shubbak --hwid)"));
+            body.Children.Add(licDevLabel);
+            body.Children.Add(licDevList);
             body.Children.Add(licHwidBox);
-            body.Children.Add(readBtn);
+            body.Children.Add(devButtons);
             body.Children.Add(licBind);
             body.Children.Add(licHint);
             body.Children.Add(Txt("أوفلاين بالكامل: بيتحقق من التاريخ ومن بصمة الجهاز، ومفيش أي اتصال بسيرفر.", 9, HintBrush));
@@ -120,13 +144,45 @@ namespace Shubbak.Ui
             return card;
         }
 
+        void UpdateDeviceLabel()
+        {
+            licDevLabel.Text = "أجهزة العميل المسجّلة (Hardware ID) — " + licDevList.Items.Count + " من " + MaxDevices;
+        }
+
+        // Adds one machine to the licence. complain=true shows the reason when the ID is bad.
+        void AddDevice(string raw, bool complain)
+        {
+            string id = Fingerprint.Format(Fingerprint.Normalize(raw));
+            string reason = "";
+            if (Fingerprint.Normalize(raw).Length == 0) reason = "اكتب رقم الجهاز أو الصقه الأول، أو دوس «بصمة الجهاز ده».";
+            else if (!Fingerprint.Valid(raw)) reason = "الرقم مش مظبوط: 16 رمز بالشكل ABCD-1234-EFGH-5678، وآخر رمز Checksum بيلقط أي غلطة في النسخ. شغّل Shubbak-HWID.exe --copy والصق الرقم زي ما هو.";
+            else if (licDevList.Items.Contains(id)) reason = "الرقم ده مضاف بالفعل.";
+            else if (licDevList.Items.Count >= MaxDevices) reason = "الحد الأقصى " + MaxDevices + " أجهزة للاشتراك الواحد.";
+            if (reason.Length > 0) { if (complain) licHint.Text = reason; return; }
+            licDevList.Items.Add(id);
+            licHwidBox.Text = "";
+            licHint.Text = "";
+            UpdateDeviceLabel();
+        }
+
+        System.Collections.Generic.List<string> DeviceIds()
+        {
+            System.Collections.Generic.List<string> ids = new System.Collections.Generic.List<string>();
+            foreach (object o in licDevList.Items)
+            {
+                string n = Fingerprint.Normalize(o as string);
+                if (n.Length > 0 && !ids.Contains(n)) ids.Add(n);
+            }
+            return ids;
+        }
+
         void SyncLicenseRows()
         {
             bool on = licEnable.IsChecked == true;
             licRDays.IsEnabled = licRDate.IsEnabled = licRNone.IsEnabled = on;
             licDaysBox.IsVisible = on && licRDays.IsChecked == true;
             licDateBox.IsVisible = on && licRDate.IsChecked == true;
-            licHwidBox.IsEnabled = licBind.IsEnabled = on;
+            licHwidBox.IsEnabled = licBind.IsEnabled = licDevList.IsEnabled = licDevLabel.IsEnabled = on;
             licAfter.IsEnabled = on;
             licAfterUrl.IsVisible = on && licAfter.SelectedIndex == 0;
             licAfterHtml.IsVisible = on && licAfter.SelectedIndex == 1;
@@ -178,8 +234,9 @@ namespace Shubbak.Ui
                 b.Append("licexp=" + (licRDays.IsChecked == true ? "days" : licRDate.IsChecked == true ? "date" : "none") + "\r\n");
                 b.Append("licdays=" + Num(licDaysBox.Text, 30) + "\r\n");
                 b.Append("licdate=" + (licDateBox.Text ?? "").Trim() + "\r\n");
-                string hwid = Fingerprint.Normalize(licHwidBox.Text);
-                if (hwid.Length > 0) b.Append("lichwid=" + hwid + "\r\n");
+                // Every licensed machine, comma-separated. The app opens on any of them.
+                System.Collections.Generic.List<string> ids = DeviceIds();
+                if (ids.Count > 0) b.Append("lichwid=" + string.Join(",", ids.ToArray()) + "\r\n");
                 if (licBind.IsChecked == true) b.Append("licbind=1\r\n");
                 if (licAfter.SelectedIndex == 0)
                 {
@@ -218,9 +275,12 @@ namespace Shubbak.Ui
         string ValidateLicenseStep()
         {
             if (licEnable.IsChecked != true) return "";
-            string hwid = (licHwidBox.Text ?? "").Trim();
-            if (hwid.Length > 0 && !Fingerprint.Valid(hwid))
-                return "الـHardware ID مش مظبوط: 16 رمز بالشكل ABCD-1234-EFGH-5678، وآخر رمز Checksum بيلقط أي غلطة في النسخ. شغّل Shubbak-HWID.exe --copy على جهاز العميل والصق الرقم زي ما هو.";
+            // An ID typed but not added yet counts: add it, then check the whole list.
+            if ((licHwidBox.Text ?? "").Trim().Length > 0) AddDevice(licHwidBox.Text, false);
+            if ((licHwidBox.Text ?? "").Trim().Length > 0)
+                return "الـHardware ID اللي في الخانة مش مظبوط: 16 رمز بالشكل ABCD-1234-EFGH-5678، وآخر رمز Checksum بيلقط أي غلطة في النسخ. شغّل Shubbak-HWID.exe --copy والصق الرقم زي ما هو، وبعدين دوس «إضافة».";
+            foreach (string id in DeviceIds())
+                if (!Fingerprint.Valid(id)) return "في رقم في القايمة مش مظبوط: " + id;
             if (licRDays.IsChecked == true && Num(licDaysBox.Text, -1) < 0)
                 return "اكتب عدد أيام صحيح.";
             if (licRDate.IsChecked == true)
