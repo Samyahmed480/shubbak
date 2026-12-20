@@ -146,8 +146,8 @@ public final class Share {
         "(function(){" +
         "if(window.__shubbakShareShim)return;window.__shubbakShareShim=1;" +
         "var B=window.ShubbakShare;if(!B)return;" +
-        "try{navigator.canShare=function(d){return !!(d&&(d.files||d.text||d.url));};}catch(e){}" +
-        "try{navigator.share=function(d){return new Promise(function(res,rej){" +
+        "if(!navigator.canShare)try{navigator.canShare=function(d){return !!(d&&(d.files||d.text||d.url));};}catch(e){}" +
+        "if(!navigator.share)try{navigator.share=function(d){return new Promise(function(res,rej){" +
         "try{d=d||{};var fs=d.files||[];" +
         "if(fs.length){var f=fs[0];var r=new FileReader();" +
         "r.onload=function(){try{var s=String(r.result||'');var i=s.indexOf(',');" +
