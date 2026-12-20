@@ -21,6 +21,8 @@
     <Compile Include="**/*.cs" Exclude="bin/**;obj/**" />
     <Compile Include="../../shared/UiSpec.cs" />
     <Compile Include="../../shared/Hwid.cs" />
+    <!-- The same QR encoder the Windows build uses, for the trial welcome card. -->
+    <Compile Include="../../src/Qr.cs" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Res/SiteApp.exe" LogicalName="SiteApp.exe" />
