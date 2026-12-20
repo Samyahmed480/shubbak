@@ -9,7 +9,7 @@ using Microsoft.Win32;
 using Shubbak.Hwid;
 
 // Subscription / license gate for bundle apps. Config keys in shubbak.cfg:
-// lic=1 licexp=days|date|none licdays=30 licdate=yyyy-MM-dd licdev=1 lichwid=ABCD-... licbind=0|1
+// lic=1 licexp=days|date|none licdays=30 licdate=yyyy-MM-dd lichwid=ABCD-... licbind=0|1
 // afterkind=url|html|msg afterurl=... aftermsg=... afterhtml64=<base64>
 internal static partial class BundleProgram
 {
