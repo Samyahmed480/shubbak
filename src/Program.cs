@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -624,12 +625,13 @@ internal sealed class BuilderForm : Form
     private SkinCombo licAfterKind, licOutKind;
     private TextBox licSetupName;
     private TextBox licHwidBox;
-    private Button licHwidRead;
+    private ListBox licDevList;
+    private Button licHwidRead, licAddBtn, licDelBtn;
     private CheckBox licBindCheck;
     private Label licHwidLabel;
 
     private readonly Label versionHint;
-    public const string ProgramVersion = "10.10.12";
+    public const string ProgramVersion = "10.10.13";
     private readonly TextBox logoUrlBox;
     private readonly TextBox introUrlBox;
     private readonly SkinSpin secondsBox;
@@ -1142,17 +1144,31 @@ internal sealed class BuilderForm : Form
         licDaysBox = new SkinSpin(); licDaysBox.Minimum = 0; licDaysBox.Maximum = 3650; licDaysBox.Value = 30; licDaysBox.BackColor = Theme.Field; licDaysBox.ForeColor = Theme.Text; licCard.Controls.Add(licDaysBox);
         licDatePick = new DateTimePicker(); licDatePick.Format = DateTimePickerFormat.Short; licDatePick.Value = DateTime.Today.AddDays(30); licCard.Controls.Add(licDatePick);
         // Hardware ID: the customer's machine fingerprint, read with Shubbak-HWID.exe.
-        licHwidLabel = MakeLabel("Hardware ID للعميل (من Shubbak-HWID.exe أو shubbak --hwid)", 9f, FontStyle.Bold, Theme.Muted, new Point(14, 0)); licCard.Controls.Add(licHwidLabel);
+        licHwidLabel = MakeLabel("أجهزة العميل المسجّلة (Hardware ID) — 0 من 10", 9f, FontStyle.Bold, Theme.Muted, new Point(14, 0)); licCard.Controls.Add(licHwidLabel);
+        // One subscription can cover several machines: a list of IDs, and the app opens on
+        // any of them. Still fully offline: the list is baked into the EXE's cfg.
+        licDevList = new ListBox(); licDevList.BorderStyle = BorderStyle.FixedSingle; licDevList.BackColor = Theme.Field; licDevList.ForeColor = Theme.Text; licDevList.RightToLeft = RightToLeft.No; licDevList.Font = Theme.F(10f, FontStyle.Bold); licDevList.IntegralHeight = false; licCard.Controls.Add(licDevList);
         licHwidBox = new TextBox(); licHwidBox.RightToLeft = RightToLeft.No; licHwidBox.BackColor = Theme.Field; licHwidBox.ForeColor = Theme.Text; licHwidBox.BorderStyle = BorderStyle.FixedSingle; licHwidBox.CharacterCasing = CharacterCasing.Upper; licHwidBox.Font = Theme.F(10f, FontStyle.Bold); licHwidBox.TextChanged += delegate { licHwidBox.ForeColor = licHwidBox.Text.Trim().Length == 0 || Fingerprint.Valid(licHwidBox.Text) ? Theme.Text : Theme.Red; }; licCard.Controls.Add(licHwidBox);
-        licHwidRead = new Button(); licHwidRead.Text = "بصمة الجهاز ده"; licHwidRead.FlatStyle = FlatStyle.Flat; licHwidRead.FlatAppearance.BorderColor = Theme.Blue; licHwidRead.FlatAppearance.BorderSize = 1; licHwidRead.BackColor = Color.FromArgb(9, 26, 47); licHwidRead.ForeColor = Theme.BlueLight; licHwidRead.Font = Theme.F(9f, FontStyle.Bold); licHwidRead.Cursor = Cursors.Hand; licHwidRead.RightToLeft = RightToLeft.Yes;
+        licAddBtn = LicMiniButton("إضافة");
+        licAddBtn.Click += delegate { AddDevice(licHwidBox.Text, true); };
+        licCard.Controls.Add(licAddBtn);
+        licDelBtn = LicMiniButton("حذف المحدد");
+        licDelBtn.Click += delegate
+        {
+            int i = licDevList.SelectedIndex;
+            if (i < 0) { MessageBox.Show("اختار رقم من القايمة الأول.", "شبّاك", MessageBoxButtons.OK, MessageBoxIcon.Information, MessageBoxDefaultButton.Button1, MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign); return; }
+            licDevList.Items.RemoveAt(i); UpdateDeviceLabel();
+        };
+        licCard.Controls.Add(licDelBtn);
+        licHwidRead = LicMiniButton("بصمة الجهاز ده");
         licHwidRead.Click += delegate
         {
             string id = HwidWin.Id();
             if (id.Length == 0) { MessageBox.Show("مقدرتش أقرا سيريال الهارد أو الماذربورد على الجهاز ده.", "شبّاك", MessageBoxButtons.OK, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button1, MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign); return; }
-            licHwidBox.Text = id;
+            AddDevice(id, true);
         };
         licCard.Controls.Add(licHwidRead);
-        licBindCheck = LicCheck("ربط تلقائي أول تشغيل (لو الخانة فوق فاضية)", false); licCard.Controls.Add(licBindCheck);
+        licBindCheck = LicCheck("ربط تلقائي بأول جهاز يفتح النسخة (لو القايمة فاضية)", false); licCard.Controls.Add(licBindCheck);
         licNoteOffline = MakeLabel("أوفلاين بالكامل: البرنامج بيتحقق من التاريخ ومن بصمة الجهاز، ومفيش أي اتصال بسيرفر.", 8.5f, FontStyle.Regular, Theme.Hint, new Point(14, 0)); licCard.Controls.Add(licNoteOffline);
         licAfterLabel = MakeLabel("بعد انتهاء الاشتراك يفتح", 9f, FontStyle.Bold, Theme.Muted, new Point(14, 0)); licCard.Controls.Add(licAfterLabel);
         licAfterKind = new SkinCombo(); licAfterKind.Items.AddRange(new object[] { "رابط موقع", "صفحة HTML (ملف)", "رسالة جاهزة" }); licAfterKind.SelectedIndex = 0; licAfterKind.RightToLeft = RightToLeft.Yes; licAfterKind.SelectedIndexChanged += delegate { LayoutLic(); }; licCard.Controls.Add(licAfterKind);
@@ -2397,7 +2413,7 @@ internal sealed class BuilderForm : Form
             int y = 44;
             licEnable.SetBounds(360, y, 316, 24); y += 36;
             bool on = licEnable.Checked;
-            foreach (Control c in new Control[] { licRDays, licRDate, licRNone, licDaysBox, licDatePick, licNoteOffline, licAfterLabel, licAfterKind, licAfterUrl, licAfterMsg, licAfterHtml, licHwidLabel, licHwidBox, licHwidRead, licBindCheck })
+            foreach (Control c in new Control[] { licRDays, licRDate, licRNone, licDaysBox, licDatePick, licNoteOffline, licAfterLabel, licAfterKind, licAfterUrl, licAfterMsg, licAfterHtml, licHwidLabel, licDevList, licHwidBox, licHwidRead, licAddBtn, licDelBtn, licBindCheck })
                 c.Visible = false;
             if (on)
             {
@@ -2408,8 +2424,13 @@ internal sealed class BuilderForm : Form
                 licRNone.SetBounds(480, y, 196, 24); licRNone.Visible = true; y += 44;
 
                 RightLabel(licHwidLabel, 14, y, W); y += 24;
+                licDevList.SetBounds(14, y, W, 88); licDevList.Visible = true; y += 96;
                 licHwidBox.SetBounds(14, y, W, 30); licHwidBox.Visible = true; y += 38;
-                licHwidRead.SetBounds(R - 150, y, 150, 32); licHwidRead.Visible = true; y += 44;
+                // Buttons under the field, right to left: read this machine, add, delete.
+                licHwidRead.SetBounds(R - 150, y, 150, 32); licHwidRead.Visible = true;
+                licAddBtn.SetBounds(R - 150 - 8 - 90, y, 90, 32); licAddBtn.Visible = true;
+                licDelBtn.SetBounds(R - 150 - 8 - 90 - 8 - 130, y, 130, 32); licDelBtn.Visible = true;
+                y += 44;
                 licBindCheck.SetBounds(300, y, 376, 24); licBindCheck.Visible = true; y += 34;
                 RightLabel(licNoteOffline, 14, y, W); y += 36;
 
@@ -2436,6 +2457,55 @@ internal sealed class BuilderForm : Form
         catch { }
     }
 
+    private const int MaxDevices = 10;
+
+    private Button LicMiniButton(string text)
+    {
+        Button b = new Button();
+        b.Text = text; b.FlatStyle = FlatStyle.Flat;
+        b.FlatAppearance.BorderColor = Theme.Blue; b.FlatAppearance.BorderSize = 1;
+        b.BackColor = Color.FromArgb(9, 26, 47); b.ForeColor = Theme.BlueLight;
+        b.Font = Theme.F(9f, FontStyle.Bold); b.Cursor = Cursors.Hand; b.RightToLeft = RightToLeft.Yes;
+        return b;
+    }
+
+    private void UpdateDeviceLabel()
+    {
+        if (licHwidLabel == null || licDevList == null) return;
+        licHwidLabel.Text = "أجهزة العميل المسجّلة (Hardware ID) — " + licDevList.Items.Count + " من " + MaxDevices;
+    }
+
+    // Adds one machine to the licence. Quiet=true shows the reason when the ID is bad.
+    private void AddDevice(string raw, bool complain)
+    {
+        string id = Fingerprint.Format(Fingerprint.Normalize(raw));
+        string reason = "";
+        if (Fingerprint.Normalize(raw).Length == 0) reason = "اكتب رقم الجهاز أو الصقه الأول، أو دوس «بصمة الجهاز ده».";
+        else if (!Fingerprint.Valid(raw)) reason = "الرقم مش مظبوط: 16 رمز بالشكل ABCD-1234-EFGH-5678، وآخر رمز Checksum بيلقط أي غلطة في النسخ. شغّل Shubbak-HWID.exe --copy والصق الرقم زي ما هو.";
+        else if (licDevList.Items.Contains(id)) reason = "الرقم ده مضاف بالفعل.";
+        else if (licDevList.Items.Count >= MaxDevices) reason = "الحد الأقصى " + MaxDevices + " أجهزة للاشتراك الواحد.";
+        if (reason.Length > 0)
+        {
+            if (complain) MessageBox.Show(reason, "شبّاك", MessageBoxButtons.OK, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button1, MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
+            return;
+        }
+        licDevList.Items.Add(id);
+        licHwidBox.Text = "";
+        UpdateDeviceLabel();
+    }
+
+    private List<string> DeviceIds()
+    {
+        List<string> ids = new List<string>();
+        if (licDevList == null) return ids;
+        foreach (object o in licDevList.Items)
+        {
+            string n = Fingerprint.Normalize(o as string);
+            if (n.Length > 0 && !ids.Contains(n)) ids.Add(n);
+        }
+        return ids;
+    }
+
     // A label that fills the card width and reads from the right edge, so every label in
     // the column starts at the same place as the fields under it.
     private static void RightLabel(Label l, int x, int y, int w)
@@ -2456,8 +2526,9 @@ internal sealed class BuilderForm : Form
             b.Append("licexp=" + (licRDays.Checked ? "days" : licRDate.Checked ? "date" : "none") + "\r\n");
             b.Append("licdays=" + (int)licDaysBox.Value + "\r\n");
             b.Append("licdate=" + licDatePick.Value.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) + "\r\n");
-            string wantHwid = Fingerprint.Normalize(licHwidBox.Text);
-            if (wantHwid.Length > 0) b.Append("lichwid=" + wantHwid + "\r\n");
+            // Every licensed machine, comma-separated. The app opens on any of them.
+            List<string> ids = DeviceIds();
+            if (ids.Count > 0) b.Append("lichwid=" + string.Join(",", ids.ToArray()) + "\r\n");
             if (licBindCheck.Checked) b.Append("licbind=1\r\n");
             if (licAfterKind.SelectedIndex == 0) { string t = licAfterUrl.Text.Trim(); if (t.Length > 0 && !t.StartsWith("http", StringComparison.OrdinalIgnoreCase)) t = "https://" + t; b.Append("afterkind=url\r\nafterurl=" + t + "\r\n"); }
             else if (licAfterKind.SelectedIndex == 1 && File.Exists(licAfterHtml.Text)) b.Append("afterkind=html\r\nafterhtml64=" + Convert.ToBase64String(File.ReadAllBytes(licAfterHtml.Text)) + "\r\n");
@@ -2573,7 +2644,14 @@ internal sealed class BuilderForm : Form
             bool wantBrowser = embedBrowser.Checked;
             Runtimes.Win7 = phpVer.StartsWith("7.");
             if (licEnable.Checked && licAfterKind.SelectedIndex == 1 && !File.Exists(licAfterHtml.Text)) { Status("اختار ملف HTML بتاع صفحة انتهاء الاشتراك.", false); ShowSection(6); return; }
-            if (licEnable.Checked && licHwidBox.Text.Trim().Length > 0 && !Fingerprint.Valid(licHwidBox.Text)) { Status("الـHardware ID مش مظبوط: 16 رمز بالشكل ABCD-1234-EFGH-5678، وآخر رمز Checksum بيلقط أي غلطة في النسخ. شغّل Shubbak-HWID.exe --copy على جهاز العميل والصق الرقم زي ما هو.", false); ShowSection(6); return; }
+            if (licEnable.Checked)
+            {
+                // An ID typed but not added yet counts: add it before checking.
+                if (licHwidBox.Text.Trim().Length > 0) AddDevice(licHwidBox.Text, false);
+                if (licHwidBox.Text.Trim().Length > 0) { Status("الـHardware ID اللي في الخانة مش مظبوط: 16 رمز بالشكل ABCD-1234-EFGH-5678، وآخر رمز Checksum بيلقط أي غلطة في النسخ. شغّل Shubbak-HWID.exe --copy والصق الرقم زي ما هو، وبعدين دوس «إضافة».", false); ShowSection(6); return; }
+                foreach (string id in DeviceIds())
+                    if (!Fingerprint.Valid(id)) { Status("في رقم في القايمة مش مظبوط: " + id, false); ShowSection(6); return; }
+            }
             int outKind = licOutKind.SelectedIndex; string setupName = licSetupName.Text.Trim(); bool lDesk = licDesk.Checked, lMenu = licMenu.Checked, lUn = licUninst.Checked;
             string licCfgText = BuildLicenseCfg(null);
             if (lanCheck != null && lanCheck.Checked)
